@@ -30,4 +30,6 @@ export interface SaleEvent {
   sourceUrl: string;
   /** 마지막으로 사람이/수집기가 출처를 확인한 시각 (ISO) */
   verifiedAt: string;
+  /** 개발용 예시 데이터 표시. 실제 일정에는 넣지 않는다. */
+  sample?: boolean;
 }

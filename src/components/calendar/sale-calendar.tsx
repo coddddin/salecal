@@ -4,6 +4,7 @@ import { CalendarDays, ChevronLeft, ChevronRight, List, Moon, SlidersHorizontal,
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { UserMenu } from "@/components/user-menu";
 import { BRAND_BY_ID, CATEGORIES } from "@/data/brands";
 import type { SaleEvent } from "@/data/types";
 import { daysLeft, daysUntil, phaseOf } from "@/lib/calendar";
@@ -68,6 +69,9 @@ export function SaleCalendar({ events, today, isSample }: { events: SaleEvent[];
       <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col gap-6 overflow-y-auto border-r px-3 py-5 lg:flex">
         <Logo />
         {filterPanel}
+        <div className="mt-auto border-t px-2 pt-4">
+          <UserMenu />
+        </div>
       </aside>
 
       <main className="min-w-0 flex-1 px-4 py-5 sm:px-6">
@@ -77,6 +81,7 @@ export function SaleCalendar({ events, today, isSample }: { events: SaleEvent[];
             <Logo />
           </div>
           <div className="ml-auto flex items-center gap-1 lg:hidden">
+            <UserMenu compact />
             <Button variant="outline" size="icon" onClick={() => setFiltersOpen(true)} aria-label="필터">
               <SlidersHorizontal />
             </Button>

@@ -13,5 +13,5 @@ async function loadCalendar() {
 
 export default async function Home() {
   const { today, events, source } = await loadCalendar();
-  return <SaleCalendar events={events} today={today} isSample={source === "seed"} />;
+  return <SaleCalendar events={events} today={today} isSample={source !== "firestore" || events.some((e) => e.sample)} />;
 }
