@@ -82,7 +82,7 @@ export async function runCrawl(store: Store, fetcher: Fetcher, opts: { today: st
           events.push({ ...e, id });
           summary.created.push(id);
         } else if (d.kind === "confirm") {
-          const patch = { status: "confirmed" as const, start: x.start, end: x.end, sourceUrl: src.url, verifiedAt: now };
+          const patch = { status: "confirmed" as const, start: x.start, end: x.end, sourceUrl: src.url, verifiedAt: now, sample: false };
           await store.updateEvent(d.eventId, patch);
           Object.assign(events.find((e) => e.id === d.eventId)!, patch);
           summary.confirmed.push(d.eventId);

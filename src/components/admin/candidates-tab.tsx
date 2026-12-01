@@ -50,6 +50,7 @@ export function CandidatesTab({ onCount }: { onCount: (n: number) => void }) {
             status: "confirmed",
             sourceUrl: c.sourceUrl,
             verifiedAt: now,
+            sample: false,
           });
           batch.update(doc(db, "candidates", c.id), { status: "approved" });
           await batch.commit();

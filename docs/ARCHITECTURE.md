@@ -40,10 +40,29 @@ Hosting                   Firebase App Hosting (Next.js 지원)
 
 원칙: 상품 데이터를 대량으로 수집하지 않는다. 날짜·행사명·링크 같은 사실 정보만 다루고, 모든 일정에 출처 링크를 남긴다.
 
+## 자동 수집 (현재 구현, 무료)
+
+```
+GitHub Actions (.github/workflows/crawl.yml, 매일 09·18시 KST)
+  └ pnpm crawl → crawler/index.ts
+       ① sources(감시 페이지) 확인: robots.txt 준수, 내용 해시로 변화 감지
+       ② crawler/extract.ts: 규칙 기반으로 행사명·기간 추출 (한국어/영어 날짜 형식)
+       ③ crawler/classify.ts:
+            공식 출처 + 세일 단어 + 정상 기간 → events에 자동 등록 (origin: auto)
+            기존 '예상' 일정과 겹치면 → 확정으로 전환
+            애매하면 → candidates(승인 대기)
+       ④ events/{id}/reports 집계 → 3건 이상이면 hidden
+       ⑤ siteRequests(사용자 요청) 시험 수집 → ready/failed
+       ⑥ meta/lastRun 기록, 주 1회 crawler/runs/last-run.json 커밋 (60일 비활성 방지)
+```
+
+필요한 비밀값: GitHub 저장소 Secrets의 `FIREBASE_SERVICE_ACCOUNT` (서비스 계정 JSON).
+
 ## 로드맵
 
 - [x] 월간 달력(여러 날 막대), 목록, 필터, 상세 시트, iCal 피드, 다크/라이트
-- [ ] Firebase 프로젝트 연결 + 시드 데이터 업로드 스크립트
-- [ ] Auth 로그인 + 브랜드 구독 + FCM 알림
-- [ ] 관리자 승인 화면 (/admin)
-- [ ] changedetection.io + ingestWebhook
+- [x] Firebase 연결, Google 로그인, 관리자 일정 관리
+- [x] 자동 수집(GitHub Actions) + 승인 대기 + 감시 사이트 + 사용자 사이트 요청 + 신고
+- [ ] 브랜드 구독 + 알림
+- [ ] 규칙으로 못 잡는 공지는 AI 추출 (선택)
+- [ ] 배포 (Cloudflare Workers 또는 Vercel)

@@ -112,6 +112,7 @@ test("파이프라인: 자동 등록·확정·후보·변화 없음·신고 숨�
   const s1 = await runCrawl(store, fetcher, { today: T, now: "2026-11-20T00:00:00Z" });
   assert.deepEqual(s1.confirmed, ["oy-dec"]);
   assert.equal(store.data.events.find((e) => e.id === "oy-dec")!.status, "confirmed");
+  assert.equal(store.data.events.find((e) => e.id === "oy-dec")!.sample, false); // 공식 확인되면 예시 표시 해제
   assert.equal(s1.created.length, 1);
   assert.equal(store.data.events.find((e) => e.origin === "auto")!.title, "Steam Winter Sale");
   assert.equal(s1.candidates, 1);
