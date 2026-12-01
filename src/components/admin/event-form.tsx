@@ -1,10 +1,11 @@
 "use client";
 
 import { addDoc, collection, doc, getFirestore, setDoc } from "firebase/firestore";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
-import { BRANDS, BRAND_BY_ID, CATEGORIES } from "@/data/brands";
+import { useBrands } from "@/components/brands-context";
+import { CATEGORIES } from "@/data/brands";
 import type { SaleEvent } from "@/data/types";
 import { firebaseApp } from "@/lib/firebase";
 import { validateEvent, type EventDraft } from "@/lib/validate-event";
@@ -54,7 +55,9 @@ function EventForm({ editing, onSaved }: { editing: SaleEvent | "new"; onSaved: 
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
 
-  const errors = validateEvent(draft);
+  const { brands, byId } = useBrands();
+  const brandIds = useMemo(() => new Set(brands.map((b) => b.id)), [brands]);
+  const errors = validateEvent(draft, brandIds);
   const shown = touched ? errors : {};
   const set = <K extends keyof EventDraft>(k: K, v: EventDraft[K]) => setDraft((d) => ({ ...d, [k]: v }));
 
@@ -98,13 +101,13 @@ function EventForm({ editing, onSaved }: { editing: SaleEvent | "new"; onSaved: 
           value={draft.brandId}
           onChange={(e) => {
             const brandId = e.target.value;
-            setDraft((d) => ({ ...d, brandId, sourceUrl: d.sourceUrl || BRAND_BY_ID[brandId]?.url || "" }));
+            setDraft((d) => ({ ...d, brandId, sourceUrl: d.sourceUrl || byId[brandId]?.url || "" }));
           }}
         >
           <option value="">선택</option>
           {CATEGORIES.map((c) => (
             <optgroup key={c.id} label={c.label}>
-              {BRANDS.filter((b) => b.category === c.id).map((b) => (
+              {brands.filter((b) => b.category === c.id).map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.name}
                 </option>

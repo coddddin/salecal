@@ -1,14 +1,13 @@
-import { BRAND_BY_ID } from "@/data/brands";
 import type { SaleEvent } from "@/data/types";
 import { addDays, todayKST } from "@/lib/dates";
-import { listEvents } from "@/lib/events-repo";
+import { listBrands, listEvents } from "@/lib/events-repo";
 
 
 const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/;/g, "\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");
 const ymd = (d: string) => d.replaceAll("-", "");
 
-function vevent(e: SaleEvent, stamp: string) {
-  const brand = BRAND_BY_ID[e.brandId]?.name ?? e.brandId;
+function vevent(e: SaleEvent, stamp: string, names: Record<string, string>) {
+  const brand = names[e.brandId] ?? e.brandId;
   const status = e.status === "expected" ? "[예상] " : "";
   return [
     "BEGIN:VEVENT",
@@ -30,7 +29,8 @@ export async function GET(req: Request) {
   const brands = url.searchParams.get("brands")?.split(",").filter(Boolean);
   const eventId = url.searchParams.get("event");
 
-  const { events } = await listEvents(addDays(todayKST(), -31));
+  const [{ events }, brandList] = await Promise.all([listEvents(addDays(todayKST(), -31)), listBrands()]);
+  const names = Object.fromEntries(brandList.map((b) => [b.id, b.name]));
   const picked = events.filter((e) => (eventId ? e.id === eventId : !brands?.length || brands.includes(e.brandId)));
 
   const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");
@@ -43,7 +43,7 @@ export async function GET(req: Request) {
     "X-WR-CALNAME:세일캘린더",
     "X-WR-TIMEZONE:Asia/Seoul",
     "REFRESH-INTERVAL;VALUE=DURATION:PT6H",
-    ...picked.map((e) => vevent(e, stamp)),
+    ...picked.map((e) => vevent(e, stamp, names)),
     "END:VCALENDAR",
     "",
   ].join("\r\n");

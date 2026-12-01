@@ -1,6 +1,7 @@
 "use client";
 
-import { BRAND_BY_ID, CATEGORY_LABEL } from "@/data/brands";
+import { useBrands } from "@/components/brands-context";
+import { CATEGORY_LABEL } from "@/data/brands";
 import type { SaleEvent } from "@/data/types";
 import { daysLeft, daysUntil, phaseOf } from "@/lib/calendar";
 import { rangeLabel } from "@/lib/dates";
@@ -30,7 +31,7 @@ export function TimingLabel({ event, today }: { event: SaleEvent; today: string 
 }
 
 export function EventCard({ event, today, onClick }: { event: SaleEvent; today: string; onClick: () => void }) {
-  const brand = BRAND_BY_ID[event.brandId];
+  const brand = useBrands().byId[event.brandId];
   const color = catVar(brand?.category ?? "marketplace");
   return (
     <button

@@ -3,10 +3,12 @@
 import { Bell, CalendarPlus, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
-import { BRAND_BY_ID, CATEGORY_LABEL } from "@/data/brands";
+import { useBrands } from "@/components/brands-context";
+import { CATEGORY_LABEL } from "@/data/brands";
 import type { SaleEvent } from "@/data/types";
 import { label, rangeLabel } from "@/lib/dates";
 import { EventCard, StatusPill, TimingLabel } from "./event-card";
+import { ReportButton } from "./report-button";
 import { catVar } from "./shared";
 
 export type SheetState = { kind: "event"; event: SaleEvent } | { kind: "day"; day: string; events: SaleEvent[] } | null;
@@ -44,7 +46,7 @@ export function EventSheet({
 }
 
 function EventDetail({ event, today }: { event: SaleEvent; today: string }) {
-  const brand = BRAND_BY_ID[event.brandId];
+  const brand = useBrands().byId[event.brandId];
   const color = catVar(brand?.category ?? "marketplace");
   const verified = new Date(event.verifiedAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", dateStyle: "medium", timeStyle: "short" });
 
@@ -55,6 +57,11 @@ function EventDetail({ event, today }: { event: SaleEvent; today: string }) {
           {brand?.name}
         </span>
         <span className="text-muted">· {brand && CATEGORY_LABEL[brand.category]}</span>
+        {event.origin === "auto" && (
+          <span className="ml-auto mr-8 rounded-full bg-surface-2 px-2 py-0.5 text-[11px] text-muted" title="공식 공지에서 자동으로 수집한 일정">
+            🤖 자동 수집
+          </span>
+        )}
       </div>
       <SheetTitle className="-mt-2 pr-8 text-2xl leading-tight font-bold">{event.title}</SheetTitle>
       <SheetDescription asChild>
@@ -87,10 +94,11 @@ function EventDetail({ event, today }: { event: SaleEvent; today: string }) {
               <CalendarPlus /> 내 캘린더에 추가
             </a>
           </Button>
-          <Button variant="outline" disabled title="로그인 기능 연결 후 사용 가능">
+          <Button variant="outline" disabled title="알림 기능 준비 중">
             <Bell /> 알림 받기
           </Button>
         </div>
+        {!event.sample && <ReportButton eventId={event.id} />}
       </div>
     </>
   );

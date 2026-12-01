@@ -12,19 +12,58 @@ service cloud.firestore {
       allow write: if false;                                           // 콘솔에서만 생성
     }
 
-    // 세일 일정과 브랜드: 누구나 읽기, 쓰기는 관리자만
+    // 세일 일정과 브랜드: 누구나 읽기, 쓰기는 관리자만 (수집기는 서비스 계정이라 규칙 밖)
     match /events/{id} {
       allow read: if true;
       allow write: if isAdmin();
+
+      // "정보가 틀려요" 신고: 사용자당 1건, 본인 것만
+      match /reports/{uid} {
+        allow read, delete: if request.auth != null && request.auth.uid == uid;
+        allow create: if request.auth != null && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['reason', 'createdAt'])
+          && request.resource.data.reason is string
+          && request.resource.data.reason.size() <= 200;
+      }
     }
     match /brands/{id} {
       allow read: if true;
       allow write: if isAdmin();
     }
 
-    // 수집기가 만든 후보 일정: 관리자만
+    // 수집기가 만든 후보 일정, 감시 사이트: 관리자만
     match /candidates/{id} {
       allow read, write: if isAdmin();
+    }
+    match /sources/{id} {
+      allow read, write: if isAdmin();
+    }
+    // 수집 실행 요약 등
+    match /meta/{id} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // 사이트 추가 요청 (문서 ID = 도메인). 누구나 목록 보기,
+    // 로그인 사용자는 새 요청 또는 기존 요청에 한 표 추가만 가능
+    match /siteRequests/{host} {
+      allow read: if true;
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['url', 'host', 'voters', 'votes', 'status', 'createdAt'])
+        && request.resource.data.host == host
+        && request.resource.data.url is string
+        && request.resource.data.url.size() <= 300
+        && request.resource.data.voters == [request.auth.uid]
+        && request.resource.data.votes == 1
+        && request.resource.data.status == 'pending';
+      allow update: if isAdmin() || (
+        request.auth != null
+        && !(request.auth.uid in resource.data.voters)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['voters', 'votes'])
+        && request.resource.data.voters == resource.data.voters.concat([request.auth.uid])
+        && request.resource.data.votes == resource.data.votes + 1
+      );
+      allow delete: if isAdmin();
     }
 
     // 사용자 구독/알림 설정: 본인만

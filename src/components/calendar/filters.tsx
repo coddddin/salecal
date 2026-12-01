@@ -1,10 +1,12 @@
 "use client";
 
 import { Check, Rss } from "lucide-react";
-import { BRANDS, CATEGORIES } from "@/data/brands";
+import { useBrands } from "@/components/brands-context";
+import { CATEGORIES } from "@/data/brands";
 import type { CategoryId } from "@/data/types";
 import { cn } from "@/lib/utils";
 import { catVar } from "./shared";
+import { SiteRequestButton } from "./site-request";
 
 export interface FilterState {
   categories: Set<CategoryId>;
@@ -28,6 +30,7 @@ export function Filters({
     return next;
   };
 
+  const { brands } = useBrands();
   const icsQuery = value.brands.size ? `?brands=${[...value.brands].join(",")}` : "";
 
   return (
@@ -69,7 +72,7 @@ export function Filters({
           )}
         </div>
         <div className="flex flex-wrap gap-1.5 px-2">
-          {BRANDS.filter((b) => value.categories.has(b.category)).map((b) => {
+          {brands.filter((b) => value.categories.has(b.category)).map((b) => {
             const on = value.brands.has(b.id);
             return (
               <button
@@ -113,6 +116,8 @@ export function Filters({
           {value.brands.size ? "선택한 브랜드만" : "전체 세일"} iCal 피드
         </span>
       </a>
+
+      <SiteRequestButton />
     </div>
   );
 }

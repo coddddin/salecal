@@ -1,0 +1,48 @@
+name: 세일 일정 수집
+
+on:
+  schedule:
+    # 매일 09:00, 18:00 (한국 시간) = 00:00, 09:00 UTC. GitHub 사정으로 몇 분 늦을 수 있음
+    - cron: "7 0,9 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "변화가 없어도 전부 다시 추출"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write # 실행 기록 커밋용
+
+concurrency:
+  group: crawl
+  cancel-in-progress: false
+
+jobs:
+  crawl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - name: 수집 실행
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: pnpm crawl ${{ inputs.force && '--force' || '' }}
+      - name: 실행 기록 커밋 (주 1회, 60일 비활성 시 예약 중지 방지)
+        if: always()
+        run: |
+          last=$(git log -1 --format=%ct -- crawler/runs/last-run.json || echo 0)
+          if [ $(( $(date +%s) - ${last:-0} )) -lt 604800 ]; then echo "최근 7일 안에 기록함, 건너뜀"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add crawler/runs/last-run.json || true
+          git diff --cached --quiet || (git commit -m "chore: 수집 실행 기록" && git push)

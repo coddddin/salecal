@@ -1,6 +1,6 @@
 "use client";
 
-import { BRAND_BY_ID } from "@/data/brands";
+import { useBrands } from "@/components/brands-context";
 import type { SaleEvent } from "@/data/types";
 import { layoutWeek, monthWeeks } from "@/lib/calendar";
 import { parse } from "@/lib/dates";
@@ -20,6 +20,7 @@ interface Props {
 }
 
 export function MonthView({ month, today, events, onSelect, onSelectDay }: Props) {
+  const { byId } = useBrands();
   const weeks = monthWeeks(month).map((days) => layoutWeek(days, events, MAX_LANES));
 
   return (
@@ -81,14 +82,14 @@ export function MonthView({ month, today, events, onSelect, onSelectDay }: Props
               style={{ gridTemplateRows: `repeat(${lanes}, ${LANE_H - 2}px)` }}
             >
               {week.bars.map((b) => {
-                const brand = BRAND_BY_ID[b.event.brandId];
+                const brand = byId[b.event.brandId];
                 return (
                   <button
                     key={b.event.id}
                     type="button"
                     onClick={() => onSelect(b.event)}
                     title={`${brand?.name} · ${b.event.title}`}
-                    style={{ ...eventColorStyle(b.event), gridColumn: `${b.col + 1} / span ${b.span}`, gridRow: b.lane + 1 }}
+                    style={{ ...eventColorStyle(brand?.category), gridColumn: `${b.col + 1} / span ${b.span}`, gridRow: b.lane + 1 }}
                     className={cn(
                       "pointer-events-auto mx-0.5 flex min-w-0 items-center gap-1 rounded-md border-l-[3px] border-l-[var(--c)] px-1.5 text-left text-[11px] leading-none font-medium transition hover:brightness-110 sm:text-xs",
                       b.continuesBefore && "rounded-l-none border-l-0 pl-2",

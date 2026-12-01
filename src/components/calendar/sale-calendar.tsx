@@ -5,7 +5,8 @@ import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { UserMenu } from "@/components/user-menu";
-import { BRAND_BY_ID, CATEGORIES } from "@/data/brands";
+import { useBrands } from "@/components/brands-context";
+import { CATEGORIES } from "@/data/brands";
 import type { SaleEvent } from "@/data/types";
 import { daysLeft, daysUntil, phaseOf } from "@/lib/calendar";
 import { monthKey, shiftMonth } from "@/lib/dates";
@@ -18,6 +19,7 @@ import { MonthView } from "./month-view";
 type View = "month" | "list";
 
 export function SaleCalendar({ events, today, isSample }: { events: SaleEvent[]; today: string; isSample: boolean }) {
+  const { byId } = useBrands();
   const [month, setMonth] = useState(monthKey(today));
   const [view, setView] = useState<View>("month");
   const [sheet, setSheet] = useState<SheetState>(null);
@@ -39,13 +41,13 @@ export function SaleCalendar({ events, today, isSample }: { events: SaleEvent[];
   const visible = useMemo(
     () =>
       events.filter((e) => {
-        const b = BRAND_BY_ID[e.brandId];
+        const b = byId[e.brandId];
         if (!b || !filters.categories.has(b.category)) return false;
         if (filters.brands.size && !filters.brands.has(e.brandId)) return false;
         if (!filters.includeExpected && e.status === "expected") return false;
         return true;
       }),
-    [events, filters],
+    [events, filters, byId],
   );
 
   const counts = useMemo(() => {
