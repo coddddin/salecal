@@ -1,0 +1,27 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    // 세일 일정과 브랜드: 누구나 읽기, 쓰기는 관리자(커스텀 클레임 admin)만
+    match /events/{id} {
+      allow read: if true;
+      allow write: if request.auth != null && request.auth.token.admin == true;
+    }
+    match /brands/{id} {
+      allow read: if true;
+      allow write: if request.auth != null && request.auth.token.admin == true;
+    }
+    // 수집기가 만든 후보 일정: 관리자만 읽고 승인
+    match /candidates/{id} {
+      allow read, write: if request.auth != null && request.auth.token.admin == true;
+    }
+    // 사용자 구독/알림 설정: 본인만
+    match /users/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+    // 사용자 제보: 로그인 사용자가 생성만 가능
+    match /reports/{id} {
+      allow create: if request.auth != null && request.resource.data.uid == request.auth.uid;
+      allow read, update, delete: if request.auth != null && request.auth.token.admin == true;
+    }
+  }
+}

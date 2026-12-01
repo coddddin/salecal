@@ -1,0 +1,97 @@
+"use client";
+
+import { Bell, CalendarPlus, ExternalLink } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { BRAND_BY_ID, CATEGORY_LABEL } from "@/data/brands";
+import type { SaleEvent } from "@/data/types";
+import { label, rangeLabel } from "@/lib/dates";
+import { EventCard, StatusPill, TimingLabel } from "./event-card";
+import { catVar } from "./shared";
+
+export type SheetState = { kind: "event"; event: SaleEvent } | { kind: "day"; day: string; events: SaleEvent[] } | null;
+
+export function EventSheet({
+  state,
+  today,
+  onClose,
+  onSelect,
+}: {
+  state: SheetState;
+  today: string;
+  onClose: () => void;
+  onSelect: (e: SaleEvent) => void;
+}) {
+  return (
+    <Sheet open={state !== null} onOpenChange={(o) => !o && onClose()}>
+      <SheetContent>
+        {state?.kind === "event" && <EventDetail event={state.event} today={today} />}
+        {state?.kind === "day" && (
+          <>
+            <SheetTitle className="text-xl font-bold">{label(state.day)}</SheetTitle>
+            <SheetDescription className="text-sm text-muted">이 날 진행되는 세일 {state.events.length}개</SheetDescription>
+            <div className="flex flex-col gap-2">
+              {state.events.length === 0 && <p className="text-sm text-muted">진행 중인 세일이 없어요.</p>}
+              {state.events.map((e) => (
+                <EventCard key={e.id} event={e} today={today} onClick={() => onSelect(e)} />
+              ))}
+            </div>
+          </>
+        )}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function EventDetail({ event, today }: { event: SaleEvent; today: string }) {
+  const brand = BRAND_BY_ID[event.brandId];
+  const color = catVar(brand?.category ?? "marketplace");
+  const verified = new Date(event.verifiedAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", dateStyle: "medium", timeStyle: "short" });
+
+  return (
+    <>
+      <div className="flex items-center gap-2 text-sm">
+        <span className="font-semibold" style={{ color }}>
+          {brand?.name}
+        </span>
+        <span className="text-muted">· {brand && CATEGORY_LABEL[brand.category]}</span>
+      </div>
+      <SheetTitle className="-mt-2 pr-8 text-2xl leading-tight font-bold">{event.title}</SheetTitle>
+      <SheetDescription asChild>
+        <div className="flex flex-wrap items-center gap-2 text-sm text-foreground">
+          <span className="font-medium">{rangeLabel(event.start, event.end)}</span>
+          <TimingLabel event={event} today={today} />
+          <StatusPill event={event} />
+        </div>
+      </SheetDescription>
+
+      {event.summary && <p className="text-sm leading-relaxed text-muted">{event.summary}</p>}
+
+      <div className="rounded-xl bg-surface-2 p-3 text-xs leading-relaxed text-muted">
+        {event.status === "expected"
+          ? "과거 일정 패턴으로 예상한 날짜예요. 공식 발표가 나오면 확정으로 바뀌고, 알림을 켠 분께 알려드려요."
+          : "공식 채널에서 발표를 확인한 일정이에요."}
+        <br />
+        마지막 확인: {verified}
+      </div>
+
+      <div className="mt-2 flex flex-col gap-2">
+        <Button asChild>
+          <a href={event.sourceUrl} target="_blank" rel="noopener noreferrer">
+            <ExternalLink /> 행사 페이지로 이동
+          </a>
+        </Button>
+        <div className="grid grid-cols-2 gap-2">
+          <Button variant="outline" asChild>
+            <a href={`/api/calendar.ics?event=${encodeURIComponent(event.id)}`}>
+              <CalendarPlus /> 내 캘린더에 추가
+            </a>
+          </Button>
+          <Button variant="outline" disabled title="로그인 기능 연결 후 사용 가능">
+            <Bell /> 알림 받기
+          </Button>
+        </div>
+      </div>
+    </>
+  );
+}

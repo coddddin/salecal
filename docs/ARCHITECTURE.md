@@ -1,0 +1,49 @@
+# 세일캘린더 설계 노트
+
+## 참고한 오픈소스
+
+| 용도 | 프로젝트 | 라이선스 | 쓰는 방식 |
+|---|---|---|---|
+| UI 컴포넌트 | [shadcn/ui](https://ui.shadcn.com) + [Radix UI](https://www.radix-ui.com) | MIT | 버튼·시트를 shadcn 구조 그대로 `src/components/ui`에 둠 |
+| 달력 구조 참고 | [lramos33/big-calendar](https://github.com/lramos33/big-calendar) | MIT | 월/주/일/아젠다 뷰 구조 참고. 그 프로젝트는 시간 단위 일정용이라, 여러 날 걸친 세일용 **가로 막대 + 레인 배치**는 `src/lib/calendar.ts`에 새로 작성 |
+| 대안 달력 엔진 | [Schedule-X](https://github.com/schedule-x/schedule-x) | MIT (코어) | 주/일 보기나 드래그가 필요해지면 검토 |
+| 페이지 변경 감지 | [changedetection.io](https://github.com/dgtlmoon/changedetection.io) | Apache-2.0 | 각 쇼핑몰 공지/이벤트 페이지 감시 → 웹훅으로 후보 일정 생성 (아래 파이프라인) |
+| 폰트 | [Pretendard](https://github.com/orioncactus/pretendard) | OFL | 한글 UI 기본 폰트 |
+
+디자인 톤: 다크 = Higgsfield 계열(검정 + 라임 포인트), 라이트 = Figma 계열(밝은 회색, 인디고 포인트). 색은 모두 `globals.css`의 토큰으로 관리. 화면을 그대로 베끼지 않고 분위기만 참고.
+
+## Firebase 구성
+
+```
+Firestore
+  brands/{brandId}        이름, 카테고리, 공식 URL, 감시할 공지 URL 목록
+  events/{eventId}        SaleEvent (src/data/types.ts) — 화면이 읽는 확정/예상 일정
+  candidates/{id}         수집기가 만든 미승인 후보 (원문 링크, 추출 결과, 신뢰도)
+  reports/{id}            사용자 제보
+  users/{uid}             구독 브랜드, 알림 채널, FCM 토큰
+Auth                      Google / 카카오(OIDC) 로그인
+Cloud Functions
+  ingestWebhook (HTTP)    changedetection.io 알림 수신 → LLM으로 날짜·행사명 추출 → candidates 저장
+  approveCandidate        관리자 승인 시 events에 반영, 예상→확정 전환
+  notifyScheduler (cron)  매일 오전: 시작 D-1, 종료 D-1 이벤트를 구독자에게 FCM 푸시
+  predictNext (cron, 월 1회)  지난해 일정으로 다음 회차 "예상" 이벤트 생성
+Hosting                   Firebase App Hosting (Next.js 지원)
+```
+
+## 정보 최신화 파이프라인
+
+1. **예상 일정**: `predictNext`가 과거 회차로 다음 일정을 `status: expected`로 미리 만든다.
+2. **감시**: changedetection.io(셀프호스팅)가 브랜드별 공지 페이지를 하루 1~2회 확인한다. 바뀐 내용이 있으면 `ingestWebhook`을 호출한다.
+3. **추출**: 바뀐 본문에서 LLM이 `{행사명, 시작일, 종료일}`을 JSON으로 뽑아 `candidates`에 저장한다.
+4. **승인**: 관리자 화면에서 사람이 확인하고 승인하면 `events`가 갱신되고 `verifiedAt`이 기록된다. 예상이 확정으로 바뀌면 구독자에게 알림을 보낸다.
+5. **제보**: 사용자가 보낸 `reports`도 같은 승인 대기열로 들어간다.
+
+원칙: 상품 데이터를 대량으로 수집하지 않는다. 날짜·행사명·링크 같은 사실 정보만 다루고, 모든 일정에 출처 링크를 남긴다.
+
+## 로드맵
+
+- [x] 월간 달력(여러 날 막대), 목록, 필터, 상세 시트, iCal 피드, 다크/라이트
+- [ ] Firebase 프로젝트 연결 + 시드 데이터 업로드 스크립트
+- [ ] Auth 로그인 + 브랜드 구독 + FCM 알림
+- [ ] 관리자 승인 화면 (/admin)
+- [ ] changedetection.io + ingestWebhook

@@ -1,26 +1,73 @@
 @import "tailwindcss";
+@import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* 라이트 테마 (Figma 계열: 밝고 단정한 회색 톤) */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #f7f7f5;
+  --surface: #ffffff;
+  --surface-2: #f0f0ed;
+  --foreground: #16161a;
+  --muted: #6b6b73;
+  --border: #e4e4e0;
+  --accent: #4f46e5;
+  --accent-fg: #ffffff;
+  --live: #16a34a;
+
+  --cat-beauty: #db2777;
+  --cat-fashion: #7c3aed;
+  --cat-marketplace: #ea580c;
+  --cat-game: #2563eb;
+  --cat-living: #0d9488;
+  --cat-food: #65a30d;
+}
+
+/* 다크 테마 (Higgsfield 계열: 깊은 검정 + 라임 포인트) */
+.dark {
+  --background: #0b0b0d;
+  --surface: #141417;
+  --surface-2: #1c1c21;
+  --foreground: #f2f2f3;
+  --muted: #8d8d96;
+  --border: #26262c;
+  --accent: #c6f432;
+  --accent-fg: #0b0b0d;
+  --live: #c6f432;
+
+  --cat-beauty: #f472b6;
+  --cat-fashion: #a78bfa;
+  --cat-marketplace: #fb923c;
+  --cat-game: #60a5fa;
+  --cat-living: #2dd4bf;
+  --cat-food: #a3e635;
 }
 
 @theme inline {
   --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-live: var(--live);
+  --font-sans: "Pretendard Variable", Pretendard, system-ui, sans-serif;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+}
+
+* {
+  border-color: var(--border);
+}
+
+/* 예상(미확정) 일정은 점선 테두리 */
+.ev-expected {
+  outline: 1px dashed color-mix(in oklab, var(--c) 65%, transparent);
+  outline-offset: -1px;
 }
