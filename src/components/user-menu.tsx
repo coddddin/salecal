@@ -2,20 +2,44 @@
 
 import { LogIn, LogOut, Shield } from "lucide-react";
 import Link from "next/link";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { logout, signInWithGoogle, useAuth } from "@/lib/use-auth";
 
 export function UserMenu({ compact = false }: { compact?: boolean }) {
   const { user, isAdmin, loading } = useAuth();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const login = async () => {
+    setBusy(true);
+    setError(null);
+    setError(await signInWithGoogle());
+    setBusy(false);
+  };
 
   if (loading) return <div className="h-9 w-20 animate-pulse rounded-lg bg-surface-2" />;
 
   if (!user) {
     return (
-      <Button variant="outline" size={compact ? "icon" : "default"} onClick={() => signInWithGoogle().catch(console.error)} aria-label="Google로 로그인">
-        <LogIn />
-        {!compact && "Google로 로그인"}
-      </Button>
+      <div className="relative flex flex-col gap-2">
+        <Button variant="outline" size={compact ? "icon" : "default"} onClick={login} disabled={busy} aria-label="Google로 로그인">
+          <LogIn />
+          {!compact && (busy ? "로그인 중…" : "Google로 로그인")}
+        </Button>
+        {error && (
+          <p
+            role="alert"
+            className={
+              compact
+                ? "absolute top-11 right-0 z-30 w-64 rounded-lg border bg-surface p-3 text-xs shadow-lg"
+                : "text-xs leading-relaxed text-rose-500"
+            }
+          >
+            {error}
+          </p>
+        )}
+      </div>
     );
   }
 
