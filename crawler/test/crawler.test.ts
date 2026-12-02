@@ -300,7 +300,7 @@ test("뉴스: 제목에 날짜가 없으면 원문 기사 본문에서 검색어
   assert.deepEqual(opened.sort(), ["https://a.com/1", "https://b.com/2", "https://news.google.com/rss/articles/x"]);
   const e = store.data.events[0];
   assert.deepEqual([e?.title, e?.start, e?.end], ["무진장", "2026-12-10", "2026-12-21"]); // 다른 브랜드 12/1~31, 메뉴 날짜는 무시
-  assert.match(store.data.sources[0].lastResult!, /본문 2건 열람/);
+  assert.match(store.data.sources[0].lastResult!, /본문 3건 열람, 그중 Google 링크 1건 브라우저/);
 });
 
 test("뉴스 결과 요약: 이미 끝난 기간은 따로 표시", async () => {
