@@ -46,6 +46,8 @@ export const DEFAULT_SOURCES: NewSource[] = [
   { ...newsroom("29cm", MUSINSA_NEWSROOM_URL, "이구위크"), render: true },
   { ...newsroom("coupang", COUPANG_NEWSROOM_URL, "쿠가세"), render: true }, // 403이 잦아 브라우저로
   { ...newsroom("coupang", COUPANG_NEWSROOM_URL, "쿠패세"), render: true },
+  // CJ 뉴스룸(올리브영 모회사 공식 보도자료, WordPress 검색): 예) "1일부터 연말 결산 올영세일, 최대 70% 할인"
+  { ...newsroom("oliveyoung", "https://cjnews.cj.net/?s={q}", "올영세일"), render: true },
   news("oliveyoung", "https://www.oliveyoung.co.kr", "올영세일"),
   news("musinsa", "https://www.musinsa.com", "무진장"),
   news("29cm", "https://www.29cm.co.kr", "이구위크"),
