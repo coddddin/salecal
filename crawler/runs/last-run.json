@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-02T11:54:07.024Z",
+  "at": "2026-12-02T11:57:33.190Z",
   "sources": [
     {
       "brand": "11st",
@@ -7,7 +7,7 @@
       "target": "그랜드십일절",
       "enabled": true,
       "status": "collected",
-      "result": "기사 109건 (중계 사이트 3건 제외) → 최근·검색어 일치 57건 (본문 4건 열람) → 기간 0개 · 이미 끝난 기간 2개 제외 → '그랜드십일절' 합산 기간 없음"
+      "result": "기사 12건 (중계 사이트 3건 제외) → 최근·검색어 일치 4건 (본문 4건 열람) → 기간 0개 · 이미 끝난 기간 1개 제외 → '그랜드십일절' 합산 기간 없음"
     },
     {
       "brand": "29cm",
@@ -15,7 +15,7 @@
       "target": "이구위크",
       "enabled": true,
       "status": "collected",
-      "result": "기사 64건 (중계 사이트 5건 제외) → 최근·검색어 일치 19건 (본문 3건 열람) → 기간 0개 · 이미 끝난 기간 1개 제외 → '이구위크' 합산 기간 없음"
+      "result": "기사 12건 (중계 사이트 4건 제외) → 최근·검색어 일치 7건 (본문 4건 열람) → 기간 0개 · 이미 끝난 기간 1개 제외 → '이구위크' 합산 기간 없음 → 다시 보임 1"
     },
     {
       "brand": "29cm",
@@ -26,12 +26,28 @@
       "result": "목록 링크 23개 중 '이구위크' 글 0개 → 열람 0개 → 날짜 0개 → 등록 0 · 확정 0 · 대기 0"
     },
     {
+      "brand": "ably",
+      "kind": "news",
+      "target": "에이블리 블랙프라이데이",
+      "enabled": true,
+      "status": "collected",
+      "result": "기사 9건 (중계 사이트 4건 제외) → 최근·검색어 일치 1건 (본문 1건 열람) → 기간 0개 → '에이블리 블랙프라이데이' 합산 기간 없음"
+    },
+    {
+      "brand": "amazon",
+      "kind": "news",
+      "target": "프라임 빅 딜 데이",
+      "enabled": true,
+      "status": "collected",
+      "result": "기사 11건 → 최근·검색어 일치 0건 → 기간 0개 → '프라임 빅 딜 데이' 합산 기간 없음"
+    },
+    {
       "brand": "coupang",
       "kind": "news",
       "target": "쿠가세",
       "enabled": true,
       "status": "collected",
-      "result": "기사 110건 (중계 사이트 3건 제외) → 최근·검색어 일치 0건 → 기간 0개 → '쿠가세' 합산 기간 없음"
+      "result": "기사 11건 (중계 사이트 1건 제외) → 최근·검색어 일치 0건 → 기간 0개 → '쿠가세' 합산 기간 없음"
     },
     {
       "brand": "coupang",
@@ -39,7 +55,7 @@
       "target": "쿠패세",
       "enabled": true,
       "status": "collected",
-      "result": "기사 35건 → 최근·검색어 일치 0건 → 기간 0개 → '쿠패세' 합산 기간 없음"
+      "result": "기사 9건 → 최근·검색어 일치 0건 → 기간 0개 → '쿠패세' 합산 기간 없음"
     },
     {
       "brand": "coupang",
@@ -47,7 +63,7 @@
       "target": "쿠가세",
       "enabled": true,
       "status": "changed",
-      "result": "목록 링크 33개 중 '쿠가세' 글 5개 → 열람 2개 (오래된 글 1개 제외) → 날짜 0개 → 등록 0 · 확정 0 · 대기 0"
+      "result": "목록 링크 33개 중 '쿠가세' 글 5개 → 열람 1개 (오래된 글 1개 제외) → 날짜 0개 → 등록 0 · 확정 0 · 대기 0"
     },
     {
       "brand": "coupang",
@@ -55,7 +71,23 @@
       "target": "쿠패세",
       "enabled": true,
       "status": "changed",
-      "result": "목록 링크 32개 중 '쿠패세' 글 6개 → 열람 1개 (오래된 글 1개 제외) → 날짜 0개 → 등록 0 · 확정 0 · 대기 0"
+      "result": "목록 링크 32개 중 '쿠패세' 글 6개 → 열람 3개 (오래된 글 3개 제외) → 날짜 0개 → 등록 0 · 확정 0 · 대기 0"
+    },
+    {
+      "brand": "epic",
+      "kind": "news",
+      "target": "에픽게임즈 메가 세일",
+      "enabled": true,
+      "status": "collected",
+      "result": "기사 3건 → 최근·검색어 일치 0건 → 기간 0개 → '에픽게임즈 메가 세일' 합산 기간 없음"
+    },
+    {
+      "brand": "epic",
+      "kind": "news",
+      "target": "에픽게임즈 홀리데이 세일",
+      "enabled": true,
+      "status": "collected",
+      "result": "기사 3건 → 최근·검색어 일치 0건 → 기간 0개 → '에픽게임즈 홀리데이 세일' 합산 기간 없음"
     },
     {
       "brand": "gmarket",
@@ -63,7 +95,15 @@
       "target": "빅스마일데이",
       "enabled": true,
       "status": "collected",
-      "result": "기사 100건 → 최근·검색어 일치 57건 → 기간 0개 → '빅스마일데이' 합산 기간 없음"
+      "result": "기사 12건 (중계 사이트 4건 제외) → 최근·검색어 일치 1건 (본문 1건 열람) → 기간 0개 → '빅스마일데이' 합산 기간 없음"
+    },
+    {
+      "brand": "hyundaidept",
+      "kind": "news",
+      "target": "현대백화점 더 세일",
+      "enabled": true,
+      "status": "collected",
+      "result": "기사 11건 (중계 사이트 5건 제외) → 최근·검색어 일치 0건 → 기간 0개 → '현대백화점 더 세일' 합산 기간 없음"
     },
     {
       "brand": "kurly",
@@ -71,7 +111,7 @@
       "target": "컬리푸드페스타",
       "enabled": true,
       "status": "collected",
-      "result": "기사 60건 → 최근·검색어 일치 7건 → 기간 0개 → '컬리푸드페스타' 합산 기간 없음 → 근거 사라져 숨김 1"
+      "result": "기사 12건 (중계 사이트 2건 제외) → 최근·검색어 일치 8건 (본문 3건 열람) → 기간 1개 → '컬리푸드페스타' 합산 12/17~12/20 6곳 → 등록 0 · 확정 0 · 대기 0 · 유지 1 · 다시 보임 1"
     },
     {
       "brand": "kurly",
@@ -79,7 +119,15 @@
       "target": "컬리뷰티페스타",
       "enabled": true,
       "status": "collected",
-      "result": "기사 60건 → 최근·검색어 일치 24건 → 기간 0개 → '컬리뷰티페스타' 합산 기간 없음"
+      "result": "기사 12건 (중계 사이트 3건 제외) → 최근·검색어 일치 6건 (본문 6건 열람) → 기간 0개 · 이미 끝난 기간 1개 제외 → '컬리뷰티페스타' 합산 기간 없음"
+    },
+    {
+      "brand": "lotteshopping",
+      "kind": "news",
+      "target": "롯데백화점 정기세일",
+      "enabled": true,
+      "status": "collected",
+      "result": "기사 12건 (중계 사이트 7건 제외) → 최근·검색어 일치 0건 → 기간 0개 → '롯데백화점 정기세일' 합산 기간 없음"
     },
     {
       "brand": "musinsa",
@@ -87,7 +135,7 @@
       "target": "무진장",
       "enabled": true,
       "status": "collected",
-      "result": "기사 100건 (중계 사이트 1건 제외) → 최근·검색어 일치 79건 → 기간 0개 → '무진장' 합산 기간 없음"
+      "result": "기사 12건 (중계 사이트 4건 제외) → 최근·검색어 일치 8건 (본문 7건 열람) → 기간 0개 · 이미 끝난 기간 2개 제외 → '무진장' 합산 기간 없음"
     },
     {
       "brand": "musinsa",
@@ -103,7 +151,7 @@
       "target": "집요한세일",
       "enabled": true,
       "status": "collected",
-      "result": "기사 74건 (중계 사이트 1건 제외) → 최근·검색어 일치 8건 → 기간 0개 · 이미 끝난 기간 1개 제외 → '집요한세일' 합산 기간 없음"
+      "result": "기사 12건 (중계 사이트 1건 제외) → 최근·검색어 일치 1건 (본문 1건 열람) → 기간 0개 → '집요한세일' 합산 기간 없음"
     },
     {
       "brand": "oliveyoung",
@@ -111,7 +159,23 @@
       "target": "올영세일",
       "enabled": true,
       "status": "collected",
-      "result": "기사 100건 → 최근·검색어 일치 66건 → 기간 1개 → '올영세일' 합산 11/29~12/05 1곳 → 등록 0 · 확정 0 · 대기 0 · 유지 1"
+      "result": "기사 12건 (중계 사이트 4건 제외) → 최근·검색어 일치 8건 (본문 6건 열람) → 기간 1개 → '올영세일' 합산 11/29~12/05 2곳 → 등록 0 · 확정 0 · 대기 0 · 유지 1"
+    },
+    {
+      "brand": "playstation",
+      "kind": "news",
+      "target": "데이즈 오브 플레이",
+      "enabled": true,
+      "status": "collected",
+      "result": "기사 1건 → 최근·검색어 일치 0건 → 기간 0개 → '데이즈 오브 플레이' 합산 기간 없음"
+    },
+    {
+      "brand": "ssg",
+      "kind": "news",
+      "target": "쓱데이",
+      "enabled": true,
+      "status": "collected",
+      "result": "기사 12건 (중계 사이트 3건 제외) → 최근·검색어 일치 2건 (본문 2건 열람) → 기간 0개 → '쓱데이' 합산 기간 없음"
     },
     {
       "brand": "steam",
@@ -125,14 +189,32 @@
   "created": [],
   "confirmed": [],
   "corrected": [],
-  "predicted": [],
-  "candidates": 0,
-  "hidden": [
-    "vCPPf1JYPTNNB6raXO3E"
+  "predicted": [
+    "LU7NveTN6jQdwk7v2ssK"
   ],
+  "candidates": 0,
+  "hidden": [],
   "siteRequests": [],
   "defaults": {
-    "added": [],
+    "added": [
+      "source:news|ssg|쓱데이",
+      "source:news|lotteshopping|롯데백화점 정기세일",
+      "source:news|hyundaidept|현대백화점 더 세일",
+      "source:news|ably|에이블리 블랙프라이데이",
+      "source:news|amazon|프라임 빅 딜 데이",
+      "source:news|epic|에픽게임즈 메가 세일",
+      "source:news|epic|에픽게임즈 홀리데이 세일",
+      "source:news|playstation|데이즈 오브 플레이",
+      "pattern:ssg|쓱데이",
+      "pattern:lotteshopping|겨울 정기세일",
+      "pattern:hyundaidept|겨울 정기세일 (더 세일)",
+      "pattern:lotteshopping|여름 정기세일",
+      "pattern:ably|에이블리 블랙프라이데이",
+      "pattern:amazon|프라임 빅 딜 데이",
+      "pattern:epic|에픽게임즈 메가 세일",
+      "pattern:epic|에픽게임즈 홀리데이 세일",
+      "pattern:playstation|데이즈 오브 플레이"
+    ],
     "removed": []
   }
 }
