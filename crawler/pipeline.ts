@@ -78,7 +78,7 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
   return summary;
 
   /** 추출 결과 하나를 분류대로 반영 */
-  async function apply(x: Extracted, d: Decision, src: Source, sourceUrl: string) {
+  async function apply(x: Extracted, d: Decision, src: Source, sourceUrl: string): Promise<Decision["kind"]> {
     if (d.kind === "create") {
       const e: Omit<SaleEvent, "id"> = {
         brandId: src.brandId,
@@ -118,6 +118,33 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
       });
       if (added) summary.candidates++;
     }
+    return d.kind;
+  }
+
+  /** 취소·연기 표시된 일정: 자동/예상으로 들어간 같은 기간 일정을 숨긴다 (관리자가 직접 넣은 건 건드리지 않음) */
+  async function hideCancelled(x: Extracted, brandId: string): Promise<number> {
+    let n = 0;
+    for (const e of events) {
+      if (e.brandId !== brandId || e.hidden || e.origin === "manual" || !e.origin) continue;
+      const sameDates = e.start === x.start && e.end === x.end;
+      const sameTitle = norm(e.title.replace(/(cancel+ed|postponed|취소|연기)/gi, "")) === norm(x.title);
+      if (sameDates || (sameTitle && e.start <= x.end && e.end >= x.start)) {
+        await store.updateEvent(e.id, { hidden: true });
+        e.hidden = true;
+        summary.hidden.push(e.id);
+        n++;
+      }
+    }
+    return n;
+  }
+
+  /** 결과 요약 문자열 ("등록 1 · 확정 0 · 대기 2") */
+  function tally(kinds: Decision["kind"][], cancelled = 0) {
+    const c = (k: Decision["kind"]) => kinds.filter((x) => x === k).length;
+    const parts = [`등록 ${c("create")}`, `확정 ${c("confirm")}`, `대기 ${c("candidate")}`];
+    if (c("skip")) parts.push(`제외 ${c("skip")}`);
+    if (cancelled) parts.push(`취소 처리 ${cancelled}`);
+    return parts.join(" · ");
   }
 
   async function fail(src: Source, err: unknown) {
@@ -139,12 +166,19 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
         return { status: "unchanged" };
       }
       const found = extractEvents(text, today);
+      const kinds: Decision["kind"][] = [];
+      let cancelled = 0;
       for (const x of found) {
-        await apply(x, classify(x, { brandId: src.brandId, official: src.official, today, existing: events }), src, src.url);
+        if (x.cancelled) {
+          cancelled += await hideCancelled(x, src.brandId);
+          continue;
+        }
+        kinds.push(await apply(x, classify(x, { brandId: src.brandId, official: src.official, today, existing: events }), src, src.url));
       }
+      const lastResult = `날짜 ${found.length}개 찾음 → ${tally(kinds, cancelled)}`;
       // 날짜도 못 찾고 글자도 거의 없으면 자바스크립트로 그리는 페이지일 가능성이 큼
       const hint = !found.length && text.length < 200 && !src.render ? "본문이 거의 비어 있음: 자바스크립트 페이지면 '브라우저로 열기'를 켜세요" : "";
-      await store.updateSource(src.id, { lastCheckedAt: now, lastChangedAt: now, lastHash: hash, lastError: hint });
+      await store.updateSource(src.id, { lastCheckedAt: now, lastChangedAt: now, lastHash: hash, lastError: hint, lastResult });
       return { status: hint ? "empty" : "changed", found: found.length };
     } catch (err) {
       return fail(src, err);
@@ -160,12 +194,13 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
       const query = src.query?.trim();
       if (!query) throw new Error("검색어가 없음");
       const name = src.eventName?.trim() || query;
-      const items = (await deps.news.search(query)).filter((it) => {
+      const all = await deps.news.search(query);
+      const items = all.filter((it) => {
         const age = diffDays(it.date, today);
         return age >= 0 && age <= NEWS_MAX_AGE_DAYS && norm(`${it.title} ${it.description}`).includes(norm(query));
       });
       const hash = sha(items.map((i) => i.link).sort().join("|"));
-      if (!opts.force && hash === src.lastHash) {
+      if (!opts.force && hash === src.lastHash && items.length) {
         await store.updateSource(src.id, { lastCheckedAt: now, lastError: "" });
         return { status: "unchanged" };
       }
@@ -174,7 +209,7 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
       const groups = new Map<string, { start: string; end: string; publishers: Set<string>; first: (typeof items)[number] }>();
       for (const it of items) {
         for (const x of extractEvents(`${it.title}\n${it.description}`, today, { refDate: it.date })) {
-          if (x.end < today || diffDays(x.start, x.end) > 60) continue;
+          if (x.cancelled || x.end < today || diffDays(x.start, x.end) > 60) continue;
           const key = `${x.start}|${x.end}`;
           const g = groups.get(key) ?? { start: x.start, end: x.end, publishers: new Set<string>(), first: it };
           g.publishers.add(it.publisher);
@@ -182,6 +217,7 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
         }
       }
       const ranked = [...groups.values()].sort((a, b) => b.publishers.size - a.publishers.size || a.start.localeCompare(b.start));
+      const kinds: Decision["kind"][] = [];
       for (const [i, g] of ranked.entries()) {
         const n = g.publishers.size;
         // 가장 많이 보도된 기간만 자동 등록 후보. 다른 기간은 충돌로 보고 사람 확인
@@ -194,9 +230,14 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
           hasKeyword: true,
         };
         const reason = n < NEWS_MIN_PUBLISHERS ? `언론 ${n}곳만 보도` : "다른 날짜 보도와 엇갈림";
-        await apply(x, classify(x, { brandId: src.brandId, official: trusted, today, existing: events, untrustedReason: reason }), src, g.first.link);
+        kinds.push(await apply(x, classify(x, { brandId: src.brandId, official: trusted, today, existing: events, untrustedReason: reason }), src, g.first.link));
       }
-      await store.updateSource(src.id, { lastCheckedAt: now, lastChangedAt: now, lastHash: hash, lastError: "" });
+      const top = ranked
+        .slice(0, 3)
+        .map((g) => `${g.start.slice(5).replace("-", "/")}~${g.end.slice(5).replace("-", "/")} ${g.publishers.size}곳`)
+        .join(", ");
+      const lastResult = `기사 ${all.length}건 → 최근·검색어 일치 ${items.length}건 → 기간 ${ranked.length}개${top ? ` (${top})` : ""} → ${tally(kinds)}`;
+      await store.updateSource(src.id, { lastCheckedAt: now, lastChangedAt: now, lastHash: hash, lastError: "", lastResult });
       return { status: "changed", found: ranked.length };
     } catch (err) {
       return fail(src, err);

@@ -63,6 +63,8 @@ export interface Source {
   lastChangedAt?: string;
   lastHash?: string;
   lastError?: string;
+  /** 마지막 실행 결과 요약 (예: "기사 23건 → 일치 8건 → 기간 2개") */
+  lastResult?: string;
 }
 
 /** 자동 등록하기엔 애매해서 관리자 확인이 필요한 후보. Firestore `candidates/{id}` */

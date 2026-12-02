@@ -13,7 +13,11 @@ export interface Extracted {
   snippet: string;
   /** 제목에 세일 관련 단어가 있는지 */
   hasKeyword: boolean;
+  /** 같은 줄에 "취소/연기/cancelled" 표시가 있음 → 등록하지 않고, 이미 있으면 숨김 */
+  cancelled?: boolean;
 }
+
+const CANCELLED = /(cancel+ed|postponed|called\s*off|취소|연기|중단)/i;
 
 const KEYWORD = /(세일|할인|특가|페스타|페스티벌|위크|데이|기획전|블랙\s*프라이데이|클리어런스|빅\s*세일|sale|festival|fest|week|black\s*friday|deal)/i;
 
@@ -170,10 +174,12 @@ export function extractEvents(text: string, today: string, opts: ExtractOptions 
   return out;
 
   function push(r: { start: string; end: string }, matched: string, i: number) {
-    const { title, hasKeyword } = pickTitle(lines, i, matched);
+    const picked = pickTitle(lines, i, matched);
+    const cancelled = CANCELLED.test(lines[i]) || CANCELLED.test(picked.title);
+    const title = picked.title.replace(new RegExp(CANCELLED.source, "gi"), "").replace(/\s+/g, " ").trim();
     const key = `${r.start}|${r.end}|${title}`;
     if (!title || seen.has(key)) return;
     seen.add(key);
-    out.push({ ...r, title, hasKeyword, snippet: lines[i].slice(0, 200) });
+    out.push({ ...r, title, hasKeyword: picked.hasKeyword, snippet: lines[i].slice(0, 200), ...(cancelled ? { cancelled } : {}) });
   }
 }

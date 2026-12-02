@@ -237,3 +237,29 @@ test("내부망 주소 차단 (SSRF 방지)", async () => {
   await assert.rejects(assertPublicUrl("file:///etc/passwd"));
   assert.equal((await assertPublicUrl("https://ok.example/a", async () => ["8.8.8.8"])).pathname, "/a");
 });
+
+test("취소·연기 표시: 등록하지 않고, 이미 자동 등록된 같은 기간 일정은 숨김", async () => {
+  assert.equal(extractEvents("Next Fest CANCELLED | February 22 - March 1, 2027", "2026-12-01")[0].cancelled, true);
+  assert.equal(extractEvents("Next Fest CANCELLED | February 22 - March 1, 2027", "2026-12-01")[0].title, "Next Fest");
+  assert.equal(extractEvents("겨울 세일 12.10~12.20 (연기)", "2026-12-01")[0].cancelled, true);
+
+  const store = new MemoryStore({
+    sources: [{ id: "steam", brandId: "steam", url: "https://s/", official: true, enabled: true }],
+    events: [
+      ev({ id: "bad", brandId: "steam", title: "Next Fest CANCELLED", start: "2027-02-22", end: "2027-03-01", status: "confirmed", origin: "auto" }),
+      ev({ id: "mine", brandId: "steam", title: "관리자 입력", start: "2027-02-25", end: "2027-02-26", status: "confirmed", origin: "manual" }),
+    ],
+    candidates: [],
+    siteRequests: [],
+    reports: {},
+  });
+  const fetcher: Fetcher = {
+    get: async () => "<p>Next Fest CANCELLED | February 22 - March 1, 2027</p><p>Spring Sale | March 18 - March 25, 2027</p>",
+    allowed: async () => true,
+  };
+  const s = await runCrawl(store, { fetcher, news: { search: async () => [] } }, { today: "2026-12-02", now: "t" });
+  assert.deepEqual(s.hidden, ["bad"]);
+  assert.equal(store.data.events.find((e) => e.id === "mine")!.hidden, undefined); // 관리자 입력은 그대로
+  assert.equal(s.created.length, 1); // Spring Sale만
+  assert.match(store.data.sources[0].lastResult!, /날짜 2개 찾음 → 등록 1 .* 취소 처리 1/);
+});

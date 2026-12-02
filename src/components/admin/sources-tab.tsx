@@ -128,8 +128,8 @@ export function SourcesTab() {
               )}
               {s.render && <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] text-muted">브라우저</span>}
               {s.kind !== "news" && s.official && <span className="rounded-full bg-live/15 px-2 py-0.5 text-[11px] font-semibold text-live">공식</span>}
-              <span className={cn("w-full text-xs sm:w-auto", s.lastError ? "text-rose-500" : "text-muted")}>
-                {s.lastError ? s.lastError : `확인 ${ago(s.lastCheckedAt)}`}
+              <span className={cn("w-full text-xs", s.lastError ? "text-rose-500" : "text-muted")}>
+                {s.lastError ? s.lastError : `확인 ${ago(s.lastCheckedAt)}${s.lastResult ? ` · ${s.lastResult}` : ""}`}
               </span>
               <span className="ml-auto flex">
                 <Button variant="ghost" size="icon" onClick={() => setEditing(s)} aria-label="수정">
