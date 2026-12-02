@@ -70,4 +70,4 @@ GitHub Actions (.github/workflows/crawl.yml, 매일 09·18시 KST)
 - [x] 자동 수집(GitHub Actions) + 승인 대기 + 감시 사이트 + 사용자 사이트 요청 + 신고
 - [ ] 브랜드 구독 + 알림
 - [ ] 규칙으로 못 잡는 공지는 AI 추출 (선택)
-- [ ] 배포 (Cloudflare Workers 또는 Vercel)
+- [ ] 배포 (Vercel 우선, 준비 완료 — 절차는 [DEPLOY.md](DEPLOY.md))
