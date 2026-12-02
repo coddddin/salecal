@@ -8,7 +8,7 @@ import { htmlToText } from "../html";
 import { assertPublicUrl, isPublicIp } from "../net-guard";
 import { parseBingNewsRss, parseGoogleNewsRss, type NewsItem, type NewsSearch } from "../news";
 import { nearestWeekday, predictEvents } from "../patterns";
-import { AGGREGATOR_DOMAINS, clusterRanges, isAggregator, runCrawl } from "../pipeline";
+import { AGGREGATOR_DOMAINS, clusterRanges, isAggregator, runCrawl, UNSUPPORTED_RUNS_TO_HIDE } from "../pipeline";
 import { addDays, diffDays } from "../../src/lib/dates";
 import { MemoryStore } from "../store";
 
@@ -548,14 +548,39 @@ const iguNews = news([
 test("자기 교정: 최근 기사가 더는 뒷받침하지 않는 뉴스 일정은 '근거 없음'으로 숨기고, 신고 집계가 되살리지 않음", async () => {
   const wrong = legacyNews({ id: "wrong", brandId: "29cm", title: "이구위크", start: "2026-12-09", end: "2026-12-19" });
   const store = new MemoryStore({ sources: [iguSrc], events: [wrong], candidates: [], siteRequests: [], reports: {} });
-  const s = await runCrawl(store, { fetcher: okFetcher, news: iguNews }, T2);
-  assert.deepEqual(s.hidden, ["wrong"]);
   const e = store.data.events[0];
+  // 검색 결과가 들쭉날쭉하므로 1·2번째 실행에서는 숨기지 않고 횟수만 센다
+  const s1 = await runCrawl(store, { fetcher: okFetcher, news: iguNews }, T2);
+  assert.deepEqual([s1.hidden, e.hidden, e.missedRuns], [[], undefined, 1]);
+  await runCrawl(store, { fetcher: okFetcher, news: iguNews }, { ...T2, now: "2026-12-02T03:00:00Z" });
+  assert.equal(e.missedRuns, 2);
+  const s3 = await runCrawl(store, { fetcher: okFetcher, news: iguNews }, { ...T2, now: "2026-12-02T06:00:00Z" });
+  assert.deepEqual(s3.hidden, ["wrong"]);
   assert.deepEqual([e.hidden, e.hiddenReason], [true, "unsupported"]); // 신고 0건이어도 집계 단계가 되돌리지 않음
   assert.match(store.data.sources[0].lastResult!, /근거 사라져 숨김 1/);
   // 다음 실행에서도 그대로
   await runCrawl(store, { fetcher: okFetcher, news: iguNews }, { ...T2, now: "2026-12-02T09:00:00Z" });
   assert.deepEqual([e.hidden, e.hiddenReason], [true, "unsupported"]);
+});
+
+test("자기 교정: 한 번 근거가 안 보여도(검색 흔들림) 바로 숨기지 않고, 근거가 다시 보이면 횟수 초기화", async () => {
+  const ok = legacyNews({ id: "ok", start: "2026-12-17", end: "2026-12-20", title: "올영세일" });
+  const store = emptyStore([ok]);
+  const dip = news([{ title: "올영세일 신상품 소식", publisher: "a.com", date: "2026-12-01" }]); // 날짜 없는 기사만 잡힌 실행
+  const back = news([{ title: "올영세일 17일부터 20일까지", publisher: "a.com", date: "2026-12-01" }]); // 1곳이라도 근거 보임
+  await runCrawl(store, { fetcher: okFetcher, news: dip }, T2);
+  assert.deepEqual([ok.hidden, ok.missedRuns], [undefined, 1]);
+  await runCrawl(store, { fetcher: okFetcher, news: back }, T2);
+  assert.deepEqual([ok.hidden, ok.missedRuns], [undefined, 0]);
+});
+
+test("자기 교정: 예전 규칙으로 바로 숨겨진 일정은 일단 다시 보이고, 다음에도 근거가 없으면 다시 숨김", async () => {
+  const legacyHidden = legacyNews({ id: "k", brandId: "29cm", title: "이구위크", start: "2026-12-09", end: "2026-12-19", hidden: true, hiddenReason: "unsupported" });
+  const store = new MemoryStore({ sources: [iguSrc], events: [legacyHidden], candidates: [], siteRequests: [], reports: {} });
+  await runCrawl(store, { fetcher: okFetcher, news: iguNews }, T2);
+  assert.deepEqual([legacyHidden.hidden, legacyHidden.missedRuns], [false, UNSUPPORTED_RUNS_TO_HIDE - 1]);
+  await runCrawl(store, { fetcher: okFetcher, news: iguNews }, { ...T2, now: "2026-12-02T03:00:00Z" });
+  assert.deepEqual([legacyHidden.hidden, legacyHidden.hiddenReason], [true, "unsupported"]);
 });
 
 test("자기 교정: 근거가 오래됐거나, 이미 시작했거나, 공식 페이지 근거면 숨기지 않음", async () => {

@@ -81,6 +81,8 @@ export interface Deps {
 
 /** 이 일 수 이내로 시작·종료일이 다른 보도는 같은 행사로 본다 (예: 11/29~12/7 와 11/30~12/6) */
 export const NEAR_RANGE_DAYS = 2;
+/** 뉴스 근거가 이 횟수만큼 연속으로 안 보이면 숨긴다 (하루 2번 실행 → 약 1.5일) */
+export const UNSUPPORTED_RUNS_TO_HIDE = 3;
 
 type NewsGroup = RangeGroup<{ item: NewsItem; src: Source }>;
 
@@ -464,6 +466,7 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
       if (e.hidden && e.hiddenReason !== "unsupported") continue; // 신고·취소로 숨긴 건 건드리지 않음
       const patch: Partial<SaleEvent> = {};
       if (top && near(top, e)) {
+        if (e.missedRuns) patch.missedRuns = 0;
         if (e.hidden) {
           patch.hidden = false;
           restored++;
@@ -481,11 +484,28 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
           corrected++;
           summary.corrected.push(e.id);
         }
-      } else if (!e.hidden && hadArticles && e.start > today && !ranked.some((g) => near(g, e)) && evidenceIsRecent(e)) {
-        patch.hidden = true;
-        patch.hiddenReason = "unsupported";
-        hidden++;
-        summary.hidden.push(e.id);
+      } else if (ranked.some((g) => near(g, e))) {
+        // 신뢰 기준엔 못 미쳐도 근거가 보이면 '안 보인 횟수'를 초기화하고, 근거 부족으로 숨긴 건 다시 보이게
+        if (e.missedRuns) patch.missedRuns = 0;
+        if (e.hidden) {
+          patch.hidden = false;
+          restored++;
+        }
+      } else if (e.hidden && e.missedRuns === undefined) {
+        // 예전 규칙(한 번만 안 보여도 숨김)으로 숨겨진 일정: 일단 다시 보이고, 다음 실행에서도 근거가 없으면 다시 숨김
+        patch.hidden = false;
+        patch.missedRuns = UNSUPPORTED_RUNS_TO_HIDE - 1;
+        restored++;
+      } else if (!e.hidden && hadArticles && e.start > today && evidenceIsRecent(e)) {
+        // 검색 결과는 실행마다 들쭉날쭉하므로 연속으로 근거가 안 보일 때만 숨긴다
+        const missed = (e.missedRuns ?? 0) + 1;
+        patch.missedRuns = missed;
+        if (missed >= UNSUPPORTED_RUNS_TO_HIDE) {
+          patch.hidden = true;
+          patch.hiddenReason = "unsupported";
+          hidden++;
+          summary.hidden.push(e.id);
+        }
       }
       if (Object.keys(patch).length) {
         await store.updateEvent(e.id, patch);
