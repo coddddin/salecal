@@ -1,5 +1,6 @@
 import * as cheerio from "cheerio";
 import { USER_AGENT } from "./fetch";
+import { fetchWithRetry } from "./http";
 
 export interface NewsItem {
   title: string;
@@ -11,8 +12,38 @@ export interface NewsItem {
   date: string;
 }
 
+/** 검색원별 결과: 건수 또는 실패 사유 */
+export interface ProviderStat {
+  name: string;
+  count: number;
+  error?: string;
+}
+
+export interface NewsSearchResult {
+  items: NewsItem[];
+  stats: ProviderStat[];
+}
+
 export interface NewsSearch {
+  /** 표시용 이름 (진단 문구에 쓴다) */
+  name?: string;
   search(query: string): Promise<NewsItem[]>;
+  /** 검색원별 건수·실패까지 알려주는 검색 (combineNews가 제공) */
+  searchDetailed?(query: string): Promise<NewsSearchResult>;
+}
+
+/** 재시도·호스트 간격을 적용한 GET. HTTP 오류는 `${name} HTTP 상태`로 던진다 */
+async function getText(name: string, url: string, headers: Record<string, string>): Promise<Response> {
+  const res = await fetchWithRetry(url, { headers }, 20_000);
+  if (!res.ok) throw new Error(`${name} HTTP ${res.status}`);
+  return res;
+}
+
+/** 진단용 한 줄: "Google 50·Bing 11, 실패: Bing HTTP 429" */
+export function describeStats(stats: ProviderStat[]): string {
+  const ok = stats.filter((s) => !s.error).map((s) => `${s.name} ${s.count}`);
+  const failed = stats.filter((s) => s.error).map((s) => (s.error!.startsWith(s.name) ? s.error! : `${s.name} ${s.error}`));
+  return [ok.join("·"), failed.length ? `실패: ${failed.join(", ")}` : ""].filter(Boolean).join(", ");
 }
 
 const kstDate = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(d);
@@ -46,10 +77,10 @@ export function parseGoogleNewsRss(xml: string): NewsItem[] {
 }
 
 export const googleNews: NewsSearch = {
+  name: "Google",
   async search(query) {
     const url = `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&hl=ko&gl=KR&ceid=KR:ko`;
-    const res = await fetch(url, { headers: { "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(20_000) });
-    if (!res.ok) throw new Error(`Google 뉴스 HTTP ${res.status}`);
+    const res = await getText("Google", url, { "User-Agent": USER_AGENT });
     return parseGoogleNewsRss(await res.text());
   },
 };
@@ -117,10 +148,10 @@ export function parseBingNewsRss(xml: string): NewsItem[] {
 }
 
 export const bingNews: NewsSearch = {
+  name: "Bing",
   async search(query) {
     const url = `https://www.bing.com/news/search?q=${encodeURIComponent(query)}&format=rss&setlang=ko-KR&cc=KR`;
-    const res = await fetch(url, { headers: { "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(20_000) });
-    if (!res.ok) throw new Error(`Bing 뉴스 HTTP ${res.status}`);
+    const res = await getText("Bing", url, { "User-Agent": USER_AGENT });
     return parseBingNewsRss(await res.text());
   },
 };
@@ -139,13 +170,10 @@ interface NaverItem {
  */
 export function naverNews(clientId: string, clientSecret: string): NewsSearch {
   return {
+    name: "네이버",
     async search(query) {
       const url = `https://openapi.naver.com/v1/search/news.json?query=${encodeURIComponent(query)}&display=30&sort=date`;
-      const res = await fetch(url, {
-        headers: { "X-Naver-Client-Id": clientId, "X-Naver-Client-Secret": clientSecret },
-        signal: AbortSignal.timeout(20_000),
-      });
-      if (!res.ok) throw new Error(`네이버 뉴스 HTTP ${res.status}`);
+      const res = await getText("네이버", url, { "X-Naver-Client-Id": clientId, "X-Naver-Client-Secret": clientSecret });
       const body = (await res.json()) as { items: NaverItem[] };
       return body.items.map((i) => {
         const link = i.originallink || i.link;
@@ -166,22 +194,47 @@ export function naverNews(clientId: string, clientSecret: string): NewsSearch {
   };
 }
 
-/** 여러 검색원을 합치고 같은 기사(링크)는 하나로 */
+/**
+ * 여러 검색원을 합치고 같은 기사(제목+언론사)는 하나로.
+ * 한 검색원이 실패해도 나머지로 계속하되, 실패 사유는 searchDetailed의 stats에 남긴다.
+ * 같은 검색어는 이 인스턴스가 사는 동안(= 한 번의 실행) 한 번만 요청한다 (성공한 결과만 기억).
+ */
 export function combineNews(sources: NewsSearch[]): NewsSearch {
+  const cache = new Map<string, Promise<NewsSearchResult>>();
+  const run = async (query: string): Promise<NewsSearchResult> => {
+    const results = await Promise.allSettled(sources.map((s) => s.search(query)));
+    const stats: ProviderStat[] = results.map((r, i) => {
+      const name = sources[i].name ?? `검색원${i + 1}`;
+      return r.status === "fulfilled"
+        ? { name, count: r.value.length }
+        : { name, count: 0, error: r.reason instanceof Error ? r.reason.message : String(r.reason) };
+    });
+    const ok = results.filter((r): r is PromiseFulfilledResult<NewsItem[]> => r.status === "fulfilled");
+    if (!ok.length) throw (results[0] as PromiseRejectedResult).reason;
+    const seen = new Set<string>();
+    const items = ok
+      .flatMap((r) => r.value)
+      .filter((x) => {
+        const key = `${x.publisher}|${x.title}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+    return { items, stats };
+  };
+  const searchDetailed = (query: string) => {
+    let p = cache.get(query);
+    if (!p) {
+      p = run(query);
+      cache.set(query, p);
+      p.catch(() => cache.delete(query));
+    }
+    return p;
+  };
   return {
+    searchDetailed,
     async search(query) {
-      const results = await Promise.allSettled(sources.map((s) => s.search(query)));
-      const ok = results.filter((r): r is PromiseFulfilledResult<NewsItem[]> => r.status === "fulfilled");
-      if (!ok.length) throw (results[0] as PromiseRejectedResult).reason;
-      const seen = new Set<string>();
-      return ok
-        .flatMap((r) => r.value)
-        .filter((x) => {
-          const key = `${x.publisher}|${x.title}`;
-          if (seen.has(key)) return false;
-          seen.add(key);
-          return true;
-        });
+      return (await searchDetailed(query)).items;
     },
   };
 }

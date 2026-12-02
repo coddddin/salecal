@@ -6,7 +6,7 @@ import { extractEvents, type Extracted } from "./extract";
 import type { Fetcher } from "./fetch";
 import { articleSnippets, countLinks, findEventLinks, findLinksByText, htmlToText, publishedDate } from "./html";
 import { parseFeed, type NewsItem } from "./news";
-import type { NewsSearch } from "./news";
+import { describeStats, type NewsSearch } from "./news";
 import { predictEvents } from "./patterns";
 import type { Store } from "./store";
 
@@ -339,11 +339,18 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
       const query = src.query?.trim();
       if (!query) throw new Error("검색어가 없음");
       let all;
+      let providers = "";
       if (src.kind === "rss") {
         if (!(await deps.fetcher.allowed(src.url))) throw new Error("robots.txt가 수집을 막음");
         all = parseFeed(await deps.fetcher.get(src.url), src.url);
       } else {
-        all = await deps.news.search(query);
+        if (deps.news.searchDetailed) {
+          const r = await deps.news.searchDetailed(query);
+          all = r.items;
+          providers = describeStats(r.stats);
+        } else {
+          all = await deps.news.search(query);
+        }
       }
       const relayed = all.filter((it) => isAggregator(it.publisher)).length;
       const items = all.filter((it) => {
@@ -383,6 +390,7 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
       }
       const stats =
         `기사 ${all.length}건` +
+        (providers ? `(${providers})` : "") +
         (relayed ? ` (중계 사이트 ${relayed}건 제외)` : "") +
         ` → 최근·검색어 일치 ${items.length}건` +
         (articlesRead ? ` (본문 ${articlesRead}건 열람)` : "") +

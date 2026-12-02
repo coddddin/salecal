@@ -1,3 +1,4 @@
+import { backoffMs, fetchWithRetry, politeWait, sleep } from "./http";
 import { assertPublicUrl } from "./net-guard";
 
 export const USER_AGENT = "SalecalBot/0.1 (+https://github.com/coddddin/salecal)";
@@ -57,11 +58,11 @@ async function safeFetch(url: string, timeoutMs: number): Promise<Response> {
   let current = url;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     await assertPublicUrl(current);
-    const res = await fetch(current, {
-      headers: { "User-Agent": USER_AGENT, "Accept-Language": "ko-KR,ko;q=0.9,en;q=0.8" },
-      redirect: "manual",
-      signal: AbortSignal.timeout(timeoutMs),
-    });
+    const res = await fetchWithRetry(
+      current,
+      { headers: { "User-Agent": USER_AGENT, "Accept-Language": "ko-KR,ko;q=0.9,en;q=0.8" }, redirect: "manual" },
+      timeoutMs,
+    );
     const loc = res.headers.get("location");
     if (res.status >= 300 && res.status < 400 && loc) {
       current = new URL(loc, current).href;
@@ -88,17 +89,42 @@ async function readCapped(res: Response): Promise<string> {
   return new TextDecoder().decode(Buffer.concat(chunks).subarray(0, MAX_BYTES));
 }
 
-async function renderWithBrowser(url: string): Promise<string> {
-  await assertPublicUrl(url);
+/** 브라우저 실행 부분 (테스트에서 가짜로 바꾼다) */
+export interface BrowserPage {
+  goto(url: string, opts: { waitUntil: "networkidle"; timeout: number }): Promise<{ status(): number } | null>;
+  content(): Promise<string>;
+  innerText(selector: string): Promise<string>;
+}
+export type BrowserLauncher = () => Promise<{ page: BrowserPage; close(): Promise<void> }>;
+
+const launchChromium: BrowserLauncher = async () => {
   // 필요할 때만 불러온다 (GitHub Actions에서 설치)
   const { chromium } = await import("playwright");
   const browser = await chromium.launch();
+  const page = await browser.newPage({ userAgent: USER_AGENT, locale: "ko-KR" });
+  return { page, close: () => browser.close() };
+};
+
+export const MIN_RENDERED_TEXT = 200;
+
+export async function renderWithBrowser(url: string, launch: BrowserLauncher = launchChromium): Promise<string> {
+  await assertPublicUrl(url);
+  const host = new URL(url).host;
+  const { page, close } = await launch();
   try {
-    const page = await browser.newPage({ userAgent: USER_AGENT, locale: "ko-KR" });
-    await page.goto(url, { waitUntil: "networkidle", timeout: 30_000 });
+    let status = 0;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await politeWait(host);
+      status = (await page.goto(url, { waitUntil: "networkidle", timeout: 30_000 }))?.status() ?? 0;
+      if (status !== 403) break;
+      if (attempt === 0) await sleep(backoffMs(0)); // 403이면 한 번만 더 시도
+    }
+    if (status === 403) throw new Error("HTTP 403");
+    const text = await page.innerText("body").catch(() => "");
+    if (text.replace(/\s+/g, " ").trim().length < MIN_RENDERED_TEXT) throw new Error("브라우저로 열었지만 내용이 거의 없음 (차단 가능성)");
     return (await page.content()).slice(0, MAX_BYTES);
   } finally {
-    await browser.close();
+    await close();
   }
 }
 
