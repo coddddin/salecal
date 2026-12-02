@@ -29,6 +29,8 @@ export const DEFAULT_PATCHES: { id: string; key: string; set: Partial<Source> }[
   // 쿠팡 뉴스룸: 검색 페이지가 데이터센터 IP에 403을 자주 줌 → 브라우저로 열어 본다
   { id: "newsroom-render-2026-12-coupang-쿠가세", key: "source:page|coupang|쿠가세", set: { render: true } },
   { id: "newsroom-render-2026-12-coupang-쿠패세", key: "source:page|coupang|쿠패세", set: { render: true } },
+  // CJ 뉴스룸은 robots.txt가 수집을 막아 끈다 (2026-12-02 실행 결과)
+  { id: "cj-newsroom-robots-2026-12", key: "source:page|oliveyoung|올영세일", set: { enabled: false } },
 ];
 
 /**
