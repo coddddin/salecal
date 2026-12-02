@@ -77,7 +77,8 @@ export function articleSnippets(html: string, query: string, maxChars = 2000): s
   sentences.forEach((s, i) => {
     if (s.replace(/\s+/g, "").toLowerCase().includes(q)) {
       picked.push(s);
-      if (sentences[i + 1]) picked.push(sentences[i + 1]);
+      // 검색어 문장에 숫자가 없을 때만 다음 문장까지 (다른 행사 날짜가 섞이는 것 방지)
+      if (!/\d/.test(s) && sentences[i + 1]) picked.push(sentences[i + 1]);
     }
   });
   return [...new Set(picked)].join("\n").slice(0, maxChars);

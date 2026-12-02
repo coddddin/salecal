@@ -26,7 +26,10 @@ const DOW = "(?:\\s*[(（]\\s*[월화수목금토일]\\s*[)）])?";
 const KO_DATE = `(?:(\\d{4})\\s*[.\\-/년]\\s*)?(\\d{1,2})\\s*[.\\-/월]\\s*(\\d{1,2})\\s*일?${DOW}`;
 const SEP = "\\s*(?:~|∼|〜|–|—|-|부터)\\s*";
 // 끝 날짜: 전체 형식 또는 "7일"처럼 일만
-const KO_RANGE = new RegExp(`${KO_DATE}${SEP}(?:${KO_DATE}|(\\d{1,2})\\s*일${DOW})`, "g");
+const NOT_DURATION = "(?!\\s*(?:간|동안))";
+const KO_RANGE = new RegExp(`${KO_DATE}${SEP}(?:${KO_DATE}|(\\d{1,2})\\s*일${NOT_DURATION}${DOW})`, "g");
+// "12월 1일부터 7일간", "29일부터 7일간" → 시작일 + 기간
+const KO_DURATION = new RegExp(`(?:${KO_DATE}|(\\d{1,2})\\s*일)\\s*(?:부터|에서)?\\s*(\\d{1,2})\\s*일\\s*(?:간|동안)`, "g");
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const EN_DATE = "(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s*(\\d{4}))?";
@@ -113,7 +116,7 @@ function pickTitle(lines: string[], i: number, matched: string): { title: string
 }
 
 // 월 없이 일만 있는 기간: "1~7일", "1일부터 7일까지", "내달 1~7일" (기사 날짜 기준으로만 사용)
-const DAY_RANGE = /(?:(이달|이번\s*달|내달|다음\s*달)\s*)?(\d{1,2})\s*일?\s*(?:~|∼|〜|-|부터)\s*(\d{1,2})\s*일/g;
+const DAY_RANGE = /(?:(이달|이번\s*달|내달|다음\s*달)\s*)?(\d{1,2})\s*일?\s*(?:~|∼|〜|-|부터)\s*(\d{1,2})\s*일(?!\s*(?:간|동안))/g;
 
 export interface ExtractOptions {
   /**
@@ -126,7 +129,8 @@ export interface ExtractOptions {
 const TIME_OF_DAY = /(?:오전|오후|밤|낮|저녁|새벽|자정|정오)?\s*\d{1,2}\s*시(?:\s*\d{1,2}\s*분)?|\d{1,2}:\d{2}|자정|정오/g;
 
 /** 기사에서 과거 행사를 말하는 문장 ("지난해 행사는 6월 1~7일이었다") */
-const PAST_REF = /(지난\s*해|작년|전년|지난\s*\d{1,2}\s*월|지난\s*(?:번|달|시즌|회차)|올해\s*상반기|last\s+year)/i;
+const PAST_REF =
+  /(지난\s*해|작년|전년|지난\s*\d{1,2}\s*월|지난\s*(?:번|달|시즌|회차)|올해\s*상반기|last\s+year|진행된(?!다)|진행한(?!다)|진행했|(?:진행|개최|운영|종료)됐|열린(?!다)|열렸|치러진|기록했|기록한|달성했|성료|마감했|마쳤|막을\s*내린|거래액|매출|판매액)/i;
 /** 기사 날짜보다 이만큼 뒤의 기간은 쓰지 않는다 (몇 달 전에 미리 발표하는 경우는 드묾) */
 const NEWS_MAX_AHEAD_DAYS = 120;
 
@@ -155,6 +159,22 @@ export function extractEvents(text: string, today: string, opts: ExtractOptions 
         base,
       );
       if (r) push(r, all, i);
+    }
+    for (const m of rest.matchAll(KO_DURATION)) {
+      const [all, sy, sm, sd, dayOnly, n] = m;
+      const days = +n;
+      if (days < 1 || days > 60) continue;
+      let startIso: string | null = null;
+      if (sm) {
+        const y = sy ? +sy : inferYear(+sm, +sd, base);
+        startIso = iso(y, +sm, +sd);
+      } else if (opts.refDate) {
+        startIso = dayOnlyRange(+dayOnly, +dayOnly, undefined, opts.refDate)?.start ?? null;
+      }
+      if (!startIso) continue;
+      const end = new Date(Date.parse(startIso) + (days - 1) * 86_400_000).toISOString().slice(0, 10);
+      rest = rest.replace(all, " ");
+      push({ start: startIso, end }, all, i);
     }
     if (opts.refDate) {
       for (const m of rest.matchAll(DAY_RANGE)) {

@@ -304,7 +304,7 @@ test("뉴스: 제목에 날짜가 없으면 원문 기사 본문에서 검색어
 
 test("뉴스 결과 요약: 이미 끝난 기간은 따로 표시", async () => {
   const store = emptyStore();
-  await runCrawl(store, { fetcher: okFetcher, news: news([{ title: "올영세일 11월 1일~7일 성료", publisher: "a.com", date: "2026-11-20" }]) }, { today: "2026-11-26", now: "t" });
+  await runCrawl(store, { fetcher: okFetcher, news: news([{ title: "올영세일 11월 1일~7일", publisher: "a.com", date: "2026-11-20" }]) }, { today: "2026-11-26", now: "t" });
   assert.match(store.data.sources[0].lastResult!, /기간 0개 · 이미 끝난 기간 1개 제외/);
 });
 
@@ -473,4 +473,14 @@ test("기본값 동기화: 없는 것만 추가, 옛 항목 1회 삭제, 관리�
   const r2 = await syncDefaults(store);
   assert.deepEqual(r2, { added: [], removed: [] });
   assert.ok(!store.data.sources.some((s) => sourceKey(s) === sourceKey(victim)));
+});
+
+test("기사: 'N일간'은 기간 길이, 결과 기사·과거형 문장은 무시", () => {
+  const r = (t: string, ref = "2026-11-27") => extractEvents(t, "2026-11-27", { refDate: ref }).map((x) => [x.start, x.end]);
+  assert.deepEqual(r("닥터지, 29일부터 7일간 12월 올영세일 참가"), [["2026-11-29", "2026-12-05"]]);
+  assert.deepEqual(r("12월 1일부터 7일간 올영세일"), [["2026-12-01", "2026-12-07"]]);
+  assert.deepEqual(r("올영세일을 내달 1일부터 7일까지 진행한다"), [["2026-12-01", "2026-12-07"]]); // '진행한다'는 미래
+  assert.deepEqual(r("이구위크는 9일부터 19일까지 진행됐다", "2026-12-01"), []);
+  assert.deepEqual(r("9일부터 19일까지 진행된 이구위크에서 거래액 1749억", "2026-12-01"), []);
+  assert.deepEqual(r("29CM, 이구위크 9~19일 거래액 역대 최대", "2026-12-01"), []);
 });
