@@ -54,6 +54,34 @@ export const googleNews: NewsSearch = {
   },
 };
 
+/**
+ * 일반 RSS/Atom 피드 (커뮤니티 게시판, 블로그, 보도자료 등).
+ * 같은 피드에서 나온 글은 한 출처로 센다 (publisher = 피드 사이트 도메인).
+ */
+export function parseFeed(xml: string, feedUrl: string): NewsItem[] {
+  const $ = cheerio.load(xml, { xml: true });
+  let publisher = "";
+  try {
+    publisher = new URL(feedUrl).hostname.replace(/^www\./, "");
+  } catch {}
+  const entries = $("item").length ? $("item").toArray() : $("entry").toArray();
+  return entries
+    .map((el) => {
+      const it = $(el);
+      const link = it.find("link").attr("href") ?? it.find("link").first().text().trim();
+      const rawDate = it.find("pubDate").text() || it.find("published").text() || it.find("updated").text() || it.find("dc\\:date").text();
+      const pub = new Date(rawDate);
+      return {
+        title: stripTags(it.find("title").first().text()),
+        description: stripTags(it.find("description").text() || it.find("summary").text() || it.find("content").text()).slice(0, 1000),
+        link,
+        publisher,
+        date: isNaN(+pub) ? "" : kstDate(pub),
+      };
+    })
+    .filter((x) => x.title && x.date && x.link);
+}
+
 /** Bing 링크(apiclick.aspx?...&url=원문)에서 원문 주소 꺼내기 */
 export function bingOriginalUrl(link: string): string {
   try {

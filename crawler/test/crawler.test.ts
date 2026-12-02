@@ -9,6 +9,7 @@ import { assertPublicUrl, isPublicIp } from "../net-guard";
 import { parseBingNewsRss, parseGoogleNewsRss, type NewsItem, type NewsSearch } from "../news";
 import { nearestWeekday, predictEvents } from "../patterns";
 import { clusterRanges, runCrawl } from "../pipeline";
+import { addDays, diffDays } from "../../src/lib/dates";
 import { MemoryStore } from "../store";
 
 const T = "2026-11-20";
@@ -373,4 +374,80 @@ test("Bing 뉴스 RSS: 원문 링크 복원, 요약문, 언론사 도메인", ()
   // 요약문만으로도 기간을 읽을 수 있음 (시각 표현 무시, 기사 날짜 기준)
   const [x] = extractEvents(parseBingNewsRss(xml)[0].description, "2026-06-12", { refDate: "2026-06-12" });
   assert.deepEqual([x.start, x.end], ["2026-06-14", "2026-06-24"]);
+});
+
+test("뉴스룸 따라가기: 목록에서 검색어 글만 열고, 발행일 기준으로 '15일부터 25일까지' 해석", async () => {
+  const list = `<ul>
+    <li><a href="/newsroom/2027-0611">무신사, 15일부터 '무진장 여름 블랙프라이데이' 개최</a></li>
+    <li><a href="/newsroom/2027-0601">무신사 스탠다드 신상품 출시</a></li>
+    <li><a href="https://other.example/x">무진장 외부 링크</a></li></ul>`;
+  const article = `<html><head><meta property="article:published_time" content="2027-06-11T09:00:00+09:00"></head><body>
+    <div id="articleBody">무신사가 여름 정기 할인 행사 무진장을 15일 오후 7시부터 25일 밤 11시 59분까지 진행한다. 지난해 무진장은 6월 1~11일 열렸다.</div></body></html>`;
+  const opened: string[] = [];
+  const fetcher: Fetcher = {
+    get: async (u) => {
+      opened.push(u);
+      return u === "https://newsroom.example/list" ? list : article;
+    },
+    allowed: async () => true,
+  };
+  const src: Source = { id: "nr", brandId: "musinsa", url: "https://newsroom.example/list", official: true, enabled: true, follow: true, query: "무진장", eventName: "무진장" };
+  const store = new MemoryStore({ sources: [src], events: [], candidates: [], siteRequests: [], reports: {} });
+  const s = await runCrawl(store, { fetcher, news: { search: async () => [] } }, { today: "2027-06-12", now: "t" });
+  assert.deepEqual(opened, ["https://newsroom.example/list", "https://newsroom.example/newsroom/2027-0611"]); // 다른 글·외부 링크는 안 엶
+  assert.equal(s.created.length, 1);
+  const e = store.data.events[0];
+  assert.deepEqual([e.title, e.start, e.end, e.status], ["무진장", "2027-06-15", "2027-06-25", "confirmed"]);
+});
+
+test("RSS 피드(커뮤니티): 피드 하나는 출처 1곳, 뉴스와 합쳐 2곳이면 자동 등록", async () => {
+  const feed = `<rss><channel>
+    <item><title>올영세일 내달 1~7일 확정!</title><link>https://community.example/1</link><pubDate>Wed, 25 Nov 2026 03:00:00 GMT</pubDate></item>
+    <item><title>올영세일 1~7일 맞나요</title><link>https://community.example/2</link><pubDate>Wed, 25 Nov 2026 04:00:00 GMT</pubDate></item>
+    <item><title>오늘 저녁 메뉴</title><link>https://community.example/3</link><pubDate>Wed, 25 Nov 2026 05:00:00 GMT</pubDate></item>
+  </channel></rss>`;
+  const rssSrc: Source = { id: "rss", brandId: "oliveyoung", kind: "rss", url: "https://community.example/rss", query: "올영세일", eventName: "올영세일", official: false, enabled: true };
+  const fetcher: Fetcher = { get: async () => feed, allowed: async () => true };
+
+  // 피드만으로는 1곳 → 승인 대기
+  const only = new MemoryStore({ sources: [rssSrc], events: [], candidates: [], siteRequests: [], reports: {} });
+  await runCrawl(only, { fetcher, news: { search: async () => [] } }, { today: "2026-11-26", now: "t" });
+  assert.equal(only.data.events.length, 0);
+  assert.equal(only.data.candidates[0].reason, "언론 1곳만 보도");
+  assert.match(only.data.sources[0].lastResult!, /기사 3건 → 최근·검색어 일치 2건/);
+
+  // 같은 브랜드의 뉴스 검색과 합치면 서로 다른 출처 2곳 → 자동 등록
+  const both = new MemoryStore({ sources: [rssSrc, newsSrc], events: [], candidates: [], siteRequests: [], reports: {} });
+  const s = await runCrawl(both, { fetcher, news: news([{ title: "올리브영, 내달 1~7일 올영세일", publisher: "news.example" }]) }, { today: "2026-11-26", now: "t" });
+  assert.equal(s.created.length, 1);
+  assert.deepEqual([both.data.events[0].start, both.data.events[0].end], ["2026-12-01", "2026-12-07"]);
+  assert.match(both.data.sources[1].lastResult!, /브랜드 합산 12\/01~12\/07 2곳 → 등록 1/);
+});
+
+test("백테스트: 기본 패턴이 2024~2026년 실제 일정을 ±7일 안으로 맞히는지", async () => {
+  const { DEFAULT_PATTERNS } = await import("../../src/data/sources");
+  // 조사로 확인된 실제 시작일 (출처는 src/data/sources.ts 주석)
+  const actual: [string, string][] = [
+    ["올영세일", "2025-03-01"], ["올영세일", "2025-05-31"], ["올영세일", "2025-08-29"], ["올영세일", "2025-11-30"],
+    ["무진장 여름", "2024-06-23"], ["무진장 여름", "2025-06-15"], ["무진장 여름", "2026-06-14"],
+    ["무진장 겨울", "2024-11-24"], ["무진장 겨울", "2025-11-16"], ["무진장 겨울", "2026-11-22"],
+    ["이구위크 여름", "2025-06-04"], ["이구위크 여름", "2026-06-01"],
+    ["이구위크 겨울", "2025-11-03"], ["이구위크 겨울", "2026-11-09"],
+    ["그랜드십일절", "2025-11-01"], ["그랜드십일절", "2026-11-01"], ["그랜드십일절 (5월)", "2026-05-06"],
+    ["빅스마일데이 (5월)", "2026-05-06"], ["빅스마일데이", "2026-11-02"],
+    ["쿠가세", "2026-04-27"], ["쿠패세", "2026-06-15"],
+    ["집요한세일 블랙프라이데이", "2025-11-17"], ["집요한세일 블랙프라이데이", "2026-11-16"],
+  ];
+  const errors: string[] = [];
+  const offs: number[] = [];
+  for (const [title, start] of actual) {
+    const pat = DEFAULT_PATTERNS.find((p) => p.title === title)!;
+    const today = addDays(start, -60);
+    const pred = predictEvents([{ ...pat, id: "x" }], [], today, "t").find((e) => Math.abs(diffDays(e.start, start)) <= 40);
+    const off = pred ? diffDays(start, pred.start) : 999;
+    offs.push(Math.abs(off));
+    if (Math.abs(off) > 7) errors.push(`${title} ${start}: 예측 ${pred?.start ?? "없음"} (${off}일)`);
+  }
+  console.log(`백테스트 ${actual.length}건, 평균 오차 ${(offs.reduce((a, b) => a + b, 0) / offs.length).toFixed(1)}일, 최대 ${Math.max(...offs)}일`);
+  assert.deepEqual(errors, []);
 });

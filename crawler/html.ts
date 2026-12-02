@@ -82,3 +82,42 @@ export function articleSnippets(html: string, query: string, maxChars = 2000): s
   });
   return [...new Set(picked)].join("\n").slice(0, maxChars);
 }
+
+/** 목록 페이지에서 글자(또는 주소)에 검색어가 들어간 같은 사이트 링크. 위에서부터 limit개 */
+export function findLinksByText(html: string, baseUrl: string, query: string, limit = 8): string[] {
+  const $ = cheerio.load(html);
+  const base = new URL(baseUrl);
+  const q = query.replace(/\s+/g, "").toLowerCase();
+  const out = new Set<string>();
+  $("a[href]").each((_, a) => {
+    if (out.size >= limit) return;
+    const label = $(a).text().replace(/\s+/g, "").toLowerCase();
+    if (!label.includes(q)) return;
+    try {
+      const u = new URL($(a).attr("href") ?? "", base);
+      if (u.host !== base.host || !/^https?:$/.test(u.protocol)) return;
+      u.hash = "";
+      if (u.href !== base.href) out.add(u.href);
+    } catch {}
+  });
+  return [...out];
+}
+
+/** 기사·보도자료의 발행일 (메타 태그 → time 태그 → 본문 첫 날짜). YYYY-MM-DD 또는 undefined */
+export function publishedDate(html: string): string | undefined {
+  const $ = cheerio.load(html);
+  const candidates = [
+    $('meta[property="article:published_time"]').attr("content"),
+    $('meta[name="article:published_time"]').attr("content"),
+    $('meta[itemprop="datePublished"]').attr("content"),
+    $('meta[name="date"]').attr("content"),
+    $("time[datetime]").first().attr("datetime"),
+  ];
+  for (const c of candidates) {
+    const m = c?.match(/(\d{4})-(\d{2})-(\d{2})/);
+    if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  }
+  const m = htmlToText(html).match(/(20\d{2})[.\-/]\s?(\d{1,2})[.\-/]\s?(\d{1,2})/);
+  if (m) return `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
+  return undefined;
+}

@@ -120,6 +120,12 @@ export function SourcesTab() {
                   <Newspaper className="size-3.5 shrink-0 text-muted" />
                   뉴스 검색 <b>&ldquo;{s.query}&rdquo;</b>
                 </span>
+              ) : s.kind === "rss" || s.follow ? (
+                <a href={s.url} target="_blank" rel="noopener noreferrer" className="flex min-w-0 flex-1 items-center gap-1.5 text-xs hover:text-foreground">
+                  <span className="shrink-0">{s.kind === "rss" ? "RSS" : "뉴스룸"}</span>
+                  <b className="shrink-0">&ldquo;{s.query}&rdquo;</b>
+                  <span className="truncate text-muted">{s.url}</span>
+                </a>
               ) : (
                 <a href={s.url} target="_blank" rel="noopener noreferrer" className="flex min-w-0 flex-1 items-center gap-1 text-xs text-muted hover:text-foreground">
                   <span className="truncate">{s.url}</span>
@@ -161,7 +167,8 @@ function SourceForm({
   onSave: (d: Omit<Source, "id">) => void;
   onCancel: () => void;
 }) {
-  const [kind, setKind] = useState<"page" | "news">(initial?.kind ?? "page");
+  const [kind, setKind] = useState<"page" | "news" | "rss">(initial?.kind ?? "page");
+  const [follow, setFollow] = useState(initial?.follow ?? false);
   const [brandId, setBrandId] = useState(initial?.brandId ?? "");
   const [url, setUrl] = useState(initial?.url ?? "");
   const [selector, setSelector] = useState(initial?.selector ?? "");
@@ -175,10 +182,12 @@ function SourceForm({
     e.preventDefault();
     if (!brandId) return setError("브랜드를 골라 주세요.");
     const base = { brandId, enabled: initial?.enabled ?? true };
+    const needsQuery = kind !== "page" || follow;
+    if (needsQuery && query.trim().length < 2) return setError("검색어를 2자 이상 넣어 주세요. (예: 올영세일)");
+    const words = needsQuery ? { query: query.trim(), eventName: eventName.trim() || query.trim() } : {};
     if (kind === "news") {
-      if (query.trim().length < 2) return setError("검색어를 2자 이상 넣어 주세요. (예: 올영세일)");
       const brandUrl = brands.find((b) => b.id === brandId)?.url ?? "";
-      return onSave({ ...base, kind, url: brandUrl, query: query.trim(), eventName: eventName.trim() || query.trim(), official: false });
+      return onSave({ ...base, kind, url: brandUrl, ...words, official: false });
     }
     try {
       const u = new URL(url.trim());
@@ -186,14 +195,15 @@ function SourceForm({
     } catch {
       return setError("http(s) 주소를 넣어 주세요.");
     }
-    onSave({ ...base, kind, url: url.trim(), official, render, ...(selector.trim() ? { selector: selector.trim() } : {}) });
+    if (kind === "rss") return onSave({ ...base, kind, url: url.trim(), ...words, official: false });
+    onSave({ ...base, kind, url: url.trim(), official, render, ...(follow ? { follow, ...words } : {}), ...(selector.trim() ? { selector: selector.trim() } : {}) });
   };
 
   return (
     <form className="flex flex-col gap-3 rounded-xl border bg-surface p-4" onSubmit={submit}>
       <div className="flex items-center gap-2">
         <b className="mr-auto">{initial ? "수정" : "감시 대상 추가"}</b>
-        {(["page", "news"] as const).map((k) => (
+        {(["page", "news", "rss"] as const).map((k) => (
           <button
             key={k}
             type="button"
@@ -201,7 +211,7 @@ function SourceForm({
             onClick={() => setKind(k)}
             className={cn("rounded-lg border px-3 py-1.5 text-xs", kind === k ? "border-accent bg-accent/10 font-semibold" : "text-muted")}
           >
-            {k === "page" ? "공지 페이지" : "뉴스 검색"}
+            {k === "page" ? "공지 페이지" : k === "news" ? "뉴스 검색" : "RSS (커뮤니티·블로그)"}
           </button>
         ))}
       </div>
@@ -213,14 +223,28 @@ function SourceForm({
           </option>
         ))}
       </select>
-      {kind === "news" ? (
+      {kind !== "news" && (
+        <input
+          className={input}
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          placeholder={kind === "rss" ? "RSS 피드 주소 https://" : "이벤트·공지·뉴스룸 목록 페이지 https://"}
+          aria-label="주소"
+        />
+      )}
+      {(kind !== "page" || follow) && (
         <div className="grid gap-2 sm:grid-cols-2">
           <input className={input} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="검색어 (예: 올영세일)" aria-label="검색어" />
           <input className={input} value={eventName} onChange={(e) => setEventName(e.target.value)} placeholder="달력에 보일 이름 (비우면 검색어)" aria-label="행사명" />
         </div>
-      ) : (
+      )}
+      {kind === "rss" && <p className="text-xs text-muted">피드 하나는 출처 1곳으로 세요. 다른 출처와 날짜가 맞으면 자동 등록돼요.</p>}
+      {kind === "page" && (
         <>
-          <input className={input} value={url} onChange={(e) => setUrl(e.target.value)} placeholder="이벤트·공지 목록 페이지 https://" aria-label="페이지 주소" />
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" className="size-4 accent-[var(--accent)]" checked={follow} onChange={(e) => setFollow(e.target.checked)} />
+            목록에서 검색어가 들어간 글을 열어 보기 (뉴스룸·보도자료 목록용)
+          </label>
           <input className={input} value={selector} onChange={(e) => setSelector(e.target.value)} placeholder="감시할 영역 CSS 선택자 (선택, 예: .event-list)" aria-label="CSS 선택자" />
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" className="size-4 accent-[var(--accent)]" checked={official} onChange={(e) => setOfficial(e.target.checked)} />
@@ -298,7 +322,8 @@ function PatternsSection() {
             <b>{byId[p.brandId]?.name ?? p.brandId}</b>
             <span>{p.title}</span>
             <span className="text-xs text-muted">
-              {p.months.join("·")}월 {p.startDay}일부터 {p.days}일간
+              {p.months.length === 12 ? "매월" : `${p.months.join("·")}월`} {p.startDay}일
+              {p.weekday !== undefined ? ` 무렵 ${"일월화수목금토"[p.weekday]}요일` : ""}부터 {p.days}일간
             </span>
             <a href={p.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-accent hover:underline">
               근거
@@ -326,6 +351,7 @@ function PatternForm({ brands, onSave, onCancel }: { brands: { id: string; name:
   const [months, setMonths] = useState<number[]>([]);
   const [startDay, setStartDay] = useState(1);
   const [days, setDays] = useState(7);
+  const [weekday, setWeekday] = useState<string>("");
   const [sourceUrl, setSourceUrl] = useState("");
   const [error, setError] = useState("");
 
@@ -342,7 +368,16 @@ function PatternForm({ brands, onSave, onCancel }: { brands: { id: string; name:
         } catch {
           return setError("근거 링크(기사, 공식 공지)를 넣어 주세요. 근거 없는 예상은 만들지 않아요.");
         }
-        onSave({ brandId, title: title.trim(), months: [...months].sort((a, b) => a - b), startDay, days, enabled: true, sourceUrl });
+        onSave({
+          brandId,
+          title: title.trim(),
+          months: [...months].sort((a, b) => a - b),
+          startDay,
+          days,
+          enabled: true,
+          sourceUrl,
+          ...(weekday !== "" ? { weekday: Number(weekday) } : {}),
+        });
       }}
     >
       <div className="grid gap-2 sm:grid-cols-2">
@@ -373,7 +408,15 @@ function PatternForm({ brands, onSave, onCancel }: { brands: { id: string; name:
         <input type="number" min={1} max={31} className={cn(input, "w-20")} value={startDay} onChange={(e) => setStartDay(+e.target.value)} aria-label="시작일" />
         일부터
         <input type="number" min={1} max={60} className={cn(input, "w-20")} value={days} onChange={(e) => setDays(+e.target.value)} aria-label="기간" />
-        일간
+        일간 ·
+        <select className={input} value={weekday} onChange={(e) => setWeekday(e.target.value)} aria-label="시작 요일">
+          <option value="">날짜 그대로</option>
+          {["일", "월", "화", "수", "목", "금", "토"].map((d, i) => (
+            <option key={d} value={i}>
+              가장 가까운 {d}요일
+            </option>
+          ))}
+        </select>
       </div>
       <input className={input} value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} placeholder="근거 링크 https:// (기사, 공식 공지)" aria-label="근거 링크" />
       {error && <p className="text-sm text-rose-500">{error}</p>}

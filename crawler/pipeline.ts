@@ -4,7 +4,8 @@ import { addDays, diffDays } from "../src/lib/dates";
 import { classify, type Decision } from "./classify";
 import { extractEvents, type Extracted } from "./extract";
 import type { Fetcher } from "./fetch";
-import { articleSnippets, findEventLinks, htmlToText } from "./html";
+import { articleSnippets, findEventLinks, findLinksByText, htmlToText, publishedDate } from "./html";
+import { parseFeed, type NewsItem } from "./news";
 import type { NewsSearch } from "./news";
 import { predictEvents } from "./patterns";
 import type { Store } from "./store";
@@ -35,6 +36,8 @@ export interface Deps {
 
 /** 이 일 수 이내로 시작·종료일이 다른 보도는 같은 행사로 본다 (예: 11/29~12/7 와 11/30~12/6) */
 export const NEAR_RANGE_DAYS = 2;
+
+type NewsGroup = RangeGroup<{ item: NewsItem; src: Source }>;
 
 interface RangeGroup<T> {
   start: string;
@@ -82,12 +85,14 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
   const { today, now } = opts;
   const summary: RunSummary = { at: now, sources: [], created: [], confirmed: [], predicted: [], candidates: 0, hidden: [], siteRequests: [] };
   const events: SaleEvent[] = await store.events();
+  const evidence: { src: Source; groups: NewsGroup[]; stats: string }[] = [];
 
   // 1) 감시 대상 확인 (공지 페이지, 뉴스 검색)
   for (const src of await store.sources()) {
-    const res = src.kind === "news" ? await checkNews(src) : await checkPage(src);
+    const res = src.kind === "news" || src.kind === "rss" ? await collectNews(src) : await checkPage(src);
     summary.sources.push({ id: src.id, ...res });
   }
+  await decideNews();
 
   // 2) 반복 패턴·작년 일정으로 예상 일정 채우기 (수집 결과를 반영한 뒤에)
   for (const e of predictEvents(await store.patterns(), events, today, now)) {
@@ -214,13 +219,14 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
         await store.updateSource(src.id, { lastCheckedAt: now, lastError: "robots.txt가 수집을 막음" });
         return { status: "robots-blocked" };
       }
-      const text = htmlToText(await deps.fetcher.get(src.url, { render: src.render }), src.selector);
+      const html = await deps.fetcher.get(src.url, { render: src.render });
+      const text = htmlToText(html, src.selector);
       const hash = sha(text);
       if (!opts.force && hash === src.lastHash) {
         await store.updateSource(src.id, { lastCheckedAt: now, lastError: "" });
         return { status: "unchanged" };
       }
-      const found = extractEvents(text, today);
+      const found = src.follow && src.query ? await followArticles(src, html) : extractEvents(text, today);
       const kinds: Decision["kind"][] = [];
       let cancelled = 0;
       for (const x of found) {
@@ -241,27 +247,26 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
   }
 
   /**
-   * 뉴스 검색: 최근 기사 중 제목(+요약)에 검색어가 있는 것만 보고,
-   * 같은 기간을 보도한 서로 다른 언론사 수로 신뢰도를 정한다.
+   * 뉴스·RSS 증거 모으기 (판정은 모든 출처를 모은 뒤 브랜드별로 한 번에: decideNews).
+   * 최근 기사 중 제목·요약에 검색어가 있는 것만 보고, 제목에 날짜가 없으면 원문 본문을 열어 본다.
    */
-  async function checkNews(src: Source): Promise<{ status: string; found?: number }> {
+  async function collectNews(src: Source): Promise<{ status: string; found?: number }> {
     try {
       const query = src.query?.trim();
       if (!query) throw new Error("검색어가 없음");
-      const name = src.eventName?.trim() || query;
-      const all = await deps.news.search(query);
+      let all;
+      if (src.kind === "rss") {
+        if (!(await deps.fetcher.allowed(src.url))) throw new Error("robots.txt가 수집을 막음");
+        all = parseFeed(await deps.fetcher.get(src.url), src.url);
+      } else {
+        all = await deps.news.search(query);
+      }
       const items = all.filter((it) => {
         const age = diffDays(it.date, today);
         return age >= 0 && age <= NEWS_MAX_AGE_DAYS && norm(`${it.title} ${it.description}`).includes(norm(query));
       });
-      const hash = sha(items.map((i) => i.link).sort().join("|"));
-      if (!opts.force && hash === src.lastHash && items.length) {
-        await store.updateSource(src.id, { lastCheckedAt: now, lastError: "" });
-        return { status: "unchanged" };
-      }
 
-      // 기간별로 보도한 언론사 모으기. 제목·요약에 날짜가 없으면 기사 본문을 열어 본다
-      const groups = new Map<string, { start: string; end: string; publishers: Set<string>; first: (typeof items)[number] }>();
+      const groups = new Map<string, NewsGroup>();
       const ended = new Set<string>();
       let articlesRead = 0;
       for (const it of items) {
@@ -284,42 +289,88 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
             continue;
           }
           const key = `${x.start}|${x.end}`;
-          const g = groups.get(key) ?? { start: x.start, end: x.end, publishers: new Set<string>(), first: it };
+          const g = groups.get(key) ?? { start: x.start, end: x.end, publishers: new Set<string>(), first: { item: it, src } };
           g.publishers.add(it.publisher);
           groups.set(key, g);
         }
       }
-      const ranked = clusterRanges([...groups.values()]);
+      const stats =
+        `기사 ${all.length}건 → 최근·검색어 일치 ${items.length}건` +
+        (articlesRead ? ` (본문 ${articlesRead}건 열람)` : "") +
+        ` → 기간 ${groups.size}개` +
+        (ended.size ? ` · 이미 끝난 기간 ${ended.size}개 제외` : "");
+      evidence.push({ src, groups: [...groups.values()], stats });
+      await store.updateSource(src.id, { lastCheckedAt: now, lastHash: sha(items.map((i) => i.link).sort().join("|")), lastError: "" });
+      return { status: "collected", found: groups.size };
+    } catch (err) {
+      return fail(src, err);
+    }
+  }
+
+  /** 브랜드별로 모든 뉴스·RSS 증거를 합쳐(근사 합의) 판정한다 */
+  async function decideNews() {
+    const byBrand = new Map<string, typeof evidence>();
+    for (const ev of evidence) byBrand.set(ev.src.brandId, [...(byBrand.get(ev.src.brandId) ?? []), ev]);
+    for (const [brandId, list] of byBrand) {
+      // 같은 기간은 출처를 합친다
+      const merged = new Map<string, NewsGroup>();
+      for (const g of list.flatMap((e) => e.groups)) {
+        const key = `${g.start}|${g.end}`;
+        const m = merged.get(key);
+        if (m) g.publishers.forEach((p) => m.publishers.add(p));
+        else merged.set(key, { ...g, publishers: new Set(g.publishers) });
+      }
+      const ranked = clusterRanges([...merged.values()]);
       const kinds: Decision["kind"][] = [];
       for (const [i, g] of ranked.entries()) {
         const n = g.publishers.size;
         // 가장 많이 보도된 기간만 자동 등록 후보. 다른 기간은 충돌로 보고 사람 확인
         const trusted = i === 0 && n >= NEWS_MIN_PUBLISHERS && (ranked[1]?.publishers.size ?? 0) < n;
+        const src = g.first.src;
         const x: Extracted = {
-          title: name,
+          title: src.eventName?.trim() || src.query!.trim(),
           start: g.start,
           end: g.end,
-          snippet: `[${[...g.publishers].join(", ")}] ${g.first.title}`.slice(0, 200),
+          snippet: `[${[...g.publishers].join(", ")}] ${g.first.item.title}`.slice(0, 200),
           hasKeyword: true,
         };
         const reason = n < NEWS_MIN_PUBLISHERS ? `언론 ${n}곳만 보도` : "다른 날짜 보도와 엇갈림";
-        kinds.push(await apply(x, classify(x, { brandId: src.brandId, official: trusted, today, existing: events, untrustedReason: reason }), src, g.first.link));
+        kinds.push(await apply(x, classify(x, { brandId, official: trusted, today, existing: events, untrustedReason: reason }), src, g.first.item.link));
       }
       const top = ranked
         .slice(0, 3)
         .map((g) => `${g.start.slice(5).replace("-", "/")}~${g.end.slice(5).replace("-", "/")} ${g.publishers.size}곳`)
         .join(", ");
-      const lastResult =
-        `기사 ${all.length}건 → 최근·검색어 일치 ${items.length}건` +
-        (articlesRead ? ` (본문 ${articlesRead}건 열람)` : "") +
-        ` → 기간 ${ranked.length}개${top ? ` (${top})` : ""}` +
-        (ended.size ? ` · 이미 끝난 기간 ${ended.size}개 제외` : "") +
-        ` → ${tally(kinds)}`;
-      await store.updateSource(src.id, { lastCheckedAt: now, lastChangedAt: now, lastHash: hash, lastError: "", lastResult });
-      return { status: "changed", found: ranked.length };
-    } catch (err) {
-      return fail(src, err);
+      const verdict = ranked.length ? `브랜드 합산 ${top} → ${tally(kinds)}` : "브랜드 합산 기간 없음";
+      for (const ev of list) {
+        await store.updateSource(ev.src.id, { lastChangedAt: now, lastResult: `${ev.stats} → ${verdict}` });
+      }
     }
+  }
+
+  /**
+   * 뉴스룸·공지 목록에서 검색어가 들어간 글을 열어 본문의 기간을 찾는다.
+   * 글의 발행일을 기준으로 "15일부터 25일까지" 같은 표현도 읽는다.
+   */
+  async function followArticles(src: Source, listHtml: string): Promise<Extracted[]> {
+    const query = src.query!;
+    const name = src.eventName?.trim() || query;
+    const out: Extracted[] = [];
+    for (const link of findLinksByText(listHtml, src.url, query, 8)) {
+      try {
+        if (!(await deps.fetcher.allowed(link))) continue;
+        const html = await deps.fetcher.get(link, { render: src.render });
+        const published = publishedDate(html);
+        if (published && diffDays(published, today) > 120) continue; // 오래된 보도자료
+        const snippet = articleSnippets(html, query);
+        for (const x of extractEvents(snippet, today, published ? { refDate: published } : {})) {
+          out.push({ ...x, title: name, hasKeyword: true });
+        }
+      } catch {
+        // 글 하나 못 여는 건 무시
+      }
+    }
+    return out;
   }
 
   async function testSiteRequest(id: string, url: string): Promise<string> {

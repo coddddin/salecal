@@ -46,12 +46,17 @@ export interface SaleEvent {
 export interface Source {
   id: string;
   brandId: string;
-  /** page = 공지·이벤트 페이지(기본), news = 뉴스 검색 */
-  kind?: "page" | "news";
-  /** page: 공지·이벤트 목록 페이지 주소 / news: 브랜드 공식 홈페이지(표시용) */
+  /** page = 공지·이벤트 페이지(기본), news = 뉴스 검색, rss = RSS 피드(커뮤니티·블로그·보도자료) */
+  kind?: "page" | "news" | "rss";
+  /** page: 공지·이벤트 목록 페이지 / news: 브랜드 홈페이지(표시용) / rss: 피드 주소 */
   url: string;
-  /** news: 검색어 (예: "올영세일") — 기사 제목에 이 말이 있어야 사용 */
+  /**
+   * news·rss: 검색어 (예: "올영세일") — 글 제목·요약에 이 말이 있어야 사용
+   * page + follow: 목록에서 이 말이 들어간 글만 열어 본다
+   */
   query?: string;
+  /** page: 목록 페이지(뉴스룸 등)에서 query가 들어간 글을 열어 본문에서 기간을 찾는다 */
+  follow?: boolean;
   /** news: 달력에 보일 행사명 (예: "올영세일") */
   eventName?: string;
   /** page: 자바스크립트로 그리는 페이지면 실제 브라우저로 연다 */
