@@ -52,3 +52,7 @@ test("manual / undefined → 운영자", () => {
   assert.equal(evidenceOf({ origin: "manual", verifiedAt: V }).short, "운영자");
   assert.equal(evidenceOf({ verifiedAt: V }).line, "✍️ 운영자가 직접 확인");
 });
+
+test("예시 데이터는 운영자 확인으로 보이지 않음", () => {
+  assert.equal(evidenceOf({ sample: true, verifiedAt: "2026-12-01T00:00:00Z" }).kind, "sample");
+});

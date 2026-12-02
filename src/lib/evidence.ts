@@ -1,6 +1,6 @@
 import type { SaleEvent } from "@/data/types";
 
-export type EvidenceKind = "pattern" | "news" | "page" | "manual";
+export type EvidenceKind = "pattern" | "news" | "page" | "manual" | "sample";
 
 export interface Evidence {
   kind: EvidenceKind;
@@ -30,7 +30,11 @@ export function shortDate(value?: string): string | undefined {
   return `${kst.getUTCMonth() + 1}/${kst.getUTCDate()}`;
 }
 
-export function evidenceOf(e: Pick<SaleEvent, "origin" | "basis" | "summary" | "evidenceDate" | "verifiedAt">): Evidence {
+export function evidenceOf(e: Pick<SaleEvent, "origin" | "basis" | "summary" | "evidenceDate" | "verifiedAt" | "sample">): Evidence {
+  // 화면 개발용 예시 데이터는 '운영자 확인'처럼 보이면 안 된다
+  if (e.sample) {
+    return { kind: "sample", line: "🧪 화면 확인용 예시 데이터", short: "예시", domains: [] };
+  }
   if (e.origin === "pattern") {
     return { kind: "pattern", line: "🔁 정기 일정 패턴으로 예상", short: "정기 패턴", domains: [] };
   }
