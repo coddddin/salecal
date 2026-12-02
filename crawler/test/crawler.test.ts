@@ -124,6 +124,7 @@ test("파이프라인: 자동 등록·확정·후보·변화 없음·신고 숨�
   assert.equal(store.data.candidates[0].reason, "공식 출처가 아님");
   assert.match(s1.sources.find((x) => x.id === "gone")!.status, /error/);
   assert.deepEqual(s1.hidden, ["bad"]);
+  assert.equal(store.data.events.find((e) => e.id === "bad")!.hidden, true);
   assert.deepEqual(s1.siteRequests, [{ id: "newshop.example", status: "ready" }]);
   assert.equal(store.data.siteRequests[0].votes, 2); // 비공개 투표 집계
   assert.equal(store.data.siteRequests[0].test!.pages.find((p) => p.found > 0)!.url, "https://newshop.example/event/list");
@@ -259,7 +260,13 @@ test("취소·연기 표시: 등록하지 않고, 이미 자동 등록된 같은
   };
   const s = await runCrawl(store, { fetcher, news: { search: async () => [] } }, { today: "2026-12-02", now: "t" });
   assert.deepEqual(s.hidden, ["bad"]);
+  // 실행이 끝난 뒤 저장된 최종 상태까지 확인 (신고 집계 단계가 되돌리지 않는지)
+  assert.equal(store.data.events.find((e) => e.id === "bad")!.hidden, true);
+  assert.equal(store.data.events.find((e) => e.id === "bad")!.hiddenReason, "cancelled");
   assert.equal(store.data.events.find((e) => e.id === "mine")!.hidden, undefined); // 관리자 입력은 그대로
+  // 다음 실행(페이지 변화 없음)에서도 계속 숨김
+  await runCrawl(store, { fetcher, news: { search: async () => [] } }, { today: "2026-12-02", now: "t2" });
+  assert.equal(store.data.events.find((e) => e.id === "bad")!.hidden, true);
   assert.equal(s.created.length, 1); // Spring Sale만
   assert.match(store.data.sources[0].lastResult!, /날짜 2개 찾음 → 등록 1 .* 취소 처리 1/);
 });

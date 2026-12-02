@@ -36,8 +36,10 @@ export interface SaleEvent {
   origin?: "manual" | "auto" | "pattern";
   /** "정보가 틀려요" 신고 수 (수집기가 집계) */
   reportCount?: number;
-  /** 신고가 쌓이면 숨김 */
+  /** 숨김 (달력에 안 보임) */
   hidden?: boolean;
+  /** 숨긴 이유: reports = 신고 누적(신고가 줄면 다시 보임), cancelled = 주최 측 취소·연기 */
+  hiddenReason?: "reports" | "cancelled";
 }
 
 /** 수집기가 감시하는 곳. Firestore `sources/{id}` */

@@ -52,15 +52,24 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
     summary.predicted.push(id);
   }
 
-  // 3) 신고 집계 → 숨김
+  // 3) 신고 집계 → 숨김. 다른 이유(취소 등)로 숨긴 일정은 신고 수와 상관없이 그대로 둔다
   const counts = await store.reportCounts();
   for (const e of events) {
     const n = counts[e.id] ?? 0;
-    const hide = n >= HIDE_AT_REPORTS;
-    const wasHidden = Boolean(e.hidden);
-    if ((e.reportCount ?? 0) !== n || wasHidden !== hide) {
-      await store.updateEvent(e.id, { reportCount: n, hidden: hide });
-      if (hide && !wasHidden) summary.hidden.push(e.id);
+    const hiddenOtherwise = e.hidden && e.hiddenReason !== undefined && e.hiddenReason !== "reports";
+    const patch: Partial<SaleEvent> = {};
+    if ((e.reportCount ?? 0) !== n) patch.reportCount = n;
+    if (!hiddenOtherwise) {
+      const hide = n >= HIDE_AT_REPORTS;
+      if (Boolean(e.hidden) !== hide) {
+        patch.hidden = hide;
+        patch.hiddenReason = "reports";
+        if (hide) summary.hidden.push(e.id);
+      }
+    }
+    if (Object.keys(patch).length) {
+      await store.updateEvent(e.id, patch);
+      Object.assign(e, patch);
     }
   }
 
@@ -129,8 +138,9 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
       const sameDates = e.start === x.start && e.end === x.end;
       const sameTitle = norm(e.title.replace(/(cancel+ed|postponed|취소|연기)/gi, "")) === norm(x.title);
       if (sameDates || (sameTitle && e.start <= x.end && e.end >= x.start)) {
-        await store.updateEvent(e.id, { hidden: true });
+        await store.updateEvent(e.id, { hidden: true, hiddenReason: "cancelled" });
         e.hidden = true;
+        e.hiddenReason = "cancelled";
         summary.hidden.push(e.id);
         n++;
       }
