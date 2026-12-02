@@ -7,6 +7,7 @@ pnpm install
 pnpm dev
 ```
 
-- Firebase 환경변수(`.env.example` 참고)가 없으면 `src/data/events.ts`의 **예시 데이터**로 동작합니다.
+- `.env.example`을 `.env.local`로 복사해 Firebase 웹 설정을 넣으세요. 없으면 `src/data/events.ts`의 **예시 데이터**로 동작합니다.
+- 키·비밀값은 절대 커밋하지 않습니다 (`.env*`는 무시됨, 수집기 키는 GitHub Secrets).
 - iCal 구독: `/api/calendar.ics`, 브랜드 지정 `?brands=steam,musinsa`, 단일 일정 `?event=<id>`
 - 설계와 참고 오픈소스: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
