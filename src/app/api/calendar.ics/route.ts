@@ -1,3 +1,4 @@
+import { cacheLife, cacheTag } from "next/cache";
 import type { SaleEvent } from "@/data/types";
 import { addDays, todayKST } from "@/lib/dates";
 import { listBrands, listEvents } from "@/lib/events-repo";
@@ -23,14 +24,25 @@ function vevent(e: SaleEvent, stamp: string, names: Record<string, string>) {
   ].join("\r\n");
 }
 
+/**
+ * 캘린더 앱은 구독 주소를 자주 확인하므로, Firestore 읽기를 요청마다 하지 않고
+ * 1시간 동안 저장해 둔다 (관리자가 일정을 바꾸면 "events" 태그로 즉시 갱신).
+ */
+async function loadFeedData() {
+  "use cache";
+  cacheLife({ stale: 1800, revalidate: 3600, expire: 86400 });
+  cacheTag("events");
+  const [{ events }, brandList] = await Promise.all([listEvents(addDays(todayKST(), -31)), listBrands()]);
+  return { events, names: Object.fromEntries(brandList.map((b) => [b.id, b.name])) as Record<string, string> };
+}
+
 /** /api/calendar.ics?brands=steam,musinsa  또는  ?event=<id> */
 export async function GET(req: Request) {
   const url = new URL(req.url);
   const brands = url.searchParams.get("brands")?.split(",").filter(Boolean);
   const eventId = url.searchParams.get("event");
 
-  const [{ events }, brandList] = await Promise.all([listEvents(addDays(todayKST(), -31)), listBrands()]);
-  const names = Object.fromEntries(brandList.map((b) => [b.id, b.name]));
+  const { events, names } = await loadFeedData();
   const picked = events.filter((e) => (eventId ? e.id === eventId : !brands?.length || brands.includes(e.brandId)));
 
   const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");

@@ -44,19 +44,24 @@ Hosting                   Firebase App Hosting (Next.js 지원)
 
 ```
 GitHub Actions (.github/workflows/crawl.yml, 매일 09·18시 KST)
-  └ pnpm crawl → crawler/index.ts
-       ① sources(감시 페이지) 확인: robots.txt 준수, 내용 해시로 변화 감지
-       ② crawler/extract.ts: 규칙 기반으로 행사명·기간 추출 (한국어/영어 날짜 형식)
-       ③ crawler/classify.ts:
-            공식 출처 + 세일 단어 + 정상 기간 → events에 자동 등록 (origin: auto)
-            기존 '예상' 일정과 겹치면 → 확정으로 전환
-            애매하면 → candidates(승인 대기)
-       ④ events/{id}/reports 집계 → 3건 이상이면 hidden
-       ⑤ siteRequests(사용자 요청) 시험 수집 → ready/failed
+  └ pnpm crawl → crawler/index.ts → crawler/pipeline.ts
+       ① sources 확인
+          · 공지 페이지(page): robots.txt 준수, 내용 해시로 변화 감지, 필요하면 브라우저로 열기(render)
+          · 뉴스 검색(news): Google 뉴스 RSS (+ 네이버 검색 API 키가 있으면 함께)
+              - 최근 30일 기사, 제목·요약에 검색어가 있는 것만
+              - "내달 1~7일", "1일부터 7일까지"는 기사 날짜 기준으로 해석
+              - 서로 다른 언론사(도메인) 2곳 이상이 같은 기간 → 자동 등록, 아니면 승인 대기
+       ② crawler/classify.ts: 공식/신뢰 + 정상 기간 → 등록, 예상 일정과 겹치면 확정, 애매하면 candidates
+       ③ crawler/patterns.ts: 반복 패턴(patterns) + 작년 확정 일정 → 120일 안의 '예상' 일정 생성
+       ④ events/{id}/reports 집계 → 3건 이상 hidden
+       ⑤ siteRequests: votes/{uid} 집계(요청자 비공개), 새 요청 시험 수집
        ⑥ meta/lastRun 기록, 주 1회 crawler/runs/last-run.json 커밋 (60일 비활성 방지)
 ```
 
-필요한 비밀값: GitHub 저장소 Secrets의 `FIREBASE_SERVICE_ACCOUNT` (서비스 계정 JSON).
+안전장치: 사용자 요청 주소는 DNS로 공인 IP인지 확인하고 리디렉션마다 다시 검사(crawler/net-guard.ts), 본문 3MB 제한, 사용자 요청은 브라우저로 열지 않음.
+
+비밀값 (GitHub Secrets): `FIREBASE_SERVICE_ACCOUNT` (필수), `NAVER_CLIENT_ID`·`NAVER_CLIENT_SECRET` (선택).
+웹 설정은 `.env.local` (커밋하지 않음).
 
 ## 로드맵
 

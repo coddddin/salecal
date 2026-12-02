@@ -16,7 +16,10 @@ const day = (d: string) => Date.parse(d) / 86_400_000;
  * - 공식 출처 + 세일 단어 + 정상 기간 → 자동 등록/확정
  * - 그 밖에 애매한 건 관리자 승인 대기
  */
-export function classify(x: Extracted, opts: { brandId: string; official: boolean; today: string; existing: SaleEvent[] }): Decision {
+export function classify(
+  x: Extracted,
+  opts: { brandId: string; official: boolean; today: string; existing: SaleEvent[]; untrustedReason?: string },
+): Decision {
   const { brandId, official, today, existing } = opts;
   const len = day(x.end) - day(x.start);
   if (x.end < today) return { kind: "skip", reason: "이미 끝난 행사" };
@@ -44,6 +47,6 @@ export function classify(x: Extracted, opts: { brandId: string; official: boolea
   if (confident) return { kind: "create" };
   return {
     kind: "candidate",
-    reason: !official ? "공식 출처가 아님" : "제목에 세일 관련 단어가 없음",
+    reason: !official ? (opts.untrustedReason ?? "공식 출처가 아님") : "제목에 세일 관련 단어가 없음",
   };
 }

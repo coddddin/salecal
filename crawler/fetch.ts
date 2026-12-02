@@ -1,17 +1,24 @@
+import { assertPublicUrl } from "./net-guard";
+
 export const USER_AGENT = "SalecalBot/0.1 (+https://github.com/coddddin/salecal)";
+const MAX_BYTES = 3_000_000;
+const MAX_REDIRECTS = 5;
+
+export interface GetOptions {
+  /** 자바스크립트로 그리는 페이지: 실제 브라우저로 연다 (관리자가 등록한 감시 페이지만) */
+  render?: boolean;
+}
 
 export interface Fetcher {
   /** 페이지 HTML. 실패 시 throw */
-  get(url: string): Promise<string>;
+  get(url: string, opts?: GetOptions): Promise<string>;
   /** robots.txt 상 이 주소를 가져가도 되는지 */
   allowed(url: string): Promise<boolean>;
 }
 
-const robotsCache = new Map<string, string[] | null>();
-
-/** robots.txt에서 우리 봇(또는 *)에 해당하는 Disallow 목록. 파일이 없으면 null(=전부 허용) */
+/** robots.txt에서 우리 봇(없으면 *)에 해당하는 Disallow 목록 */
 export function parseRobots(txt: string, agent = "salecalbot"): string[] {
-  const groups: { agents: string[]; disallow: string[]; allow: string[] }[] = [];
+  const groups: { agents: string[]; disallow: string[] }[] = [];
   let cur: (typeof groups)[number] | null = null;
   let lastWasAgent = false;
   for (const raw of txt.split(/\r?\n/)) {
@@ -22,24 +29,20 @@ export function parseRobots(txt: string, agent = "salecalbot"): string[] {
     const val = m[2].trim();
     if (key === "user-agent") {
       if (!cur || !lastWasAgent) {
-        cur = { agents: [], disallow: [], allow: [] };
+        cur = { agents: [], disallow: [] };
         groups.push(cur);
       }
       cur.agents.push(val.toLowerCase());
       lastWasAgent = true;
     } else {
       lastWasAgent = false;
-      if (!cur) continue;
-      if (key === "disallow" && val) cur.disallow.push(val);
-      if (key === "allow" && val) cur.allow.push(val);
+      if (cur && key === "disallow" && val) cur.disallow.push(val);
     }
   }
   const mine = groups.find((g) => g.agents.some((a) => a !== "*" && agent.includes(a)));
   const star = groups.find((g) => g.agents.includes("*"));
-  const g = mine ?? star;
-  if (!g) return [];
-  // Allow가 더 구체적인 경우는 단순화를 위해 Disallow에서 제외하지 않는다 (보수적으로 판단)
-  return g.disallow;
+  // Allow 규칙은 무시하고 Disallow만 본다 (보수적으로 판단)
+  return (mine ?? star)?.disallow ?? [];
 }
 
 export function pathAllowed(disallow: string[], path: string): boolean {
@@ -49,29 +52,73 @@ export function pathAllowed(disallow: string[], path: string): boolean {
   });
 }
 
-async function fetchText(url: string, timeoutMs = 20_000): Promise<Response> {
-  return fetch(url, {
-    headers: { "User-Agent": USER_AGENT, "Accept-Language": "ko-KR,ko;q=0.9,en;q=0.8" },
-    redirect: "follow",
-    signal: AbortSignal.timeout(timeoutMs),
-  });
+/** 리디렉션을 한 단계씩 따라가며 매번 공인 주소인지 확인 */
+async function safeFetch(url: string, timeoutMs: number): Promise<Response> {
+  let current = url;
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    await assertPublicUrl(current);
+    const res = await fetch(current, {
+      headers: { "User-Agent": USER_AGENT, "Accept-Language": "ko-KR,ko;q=0.9,en;q=0.8" },
+      redirect: "manual",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    const loc = res.headers.get("location");
+    if (res.status >= 300 && res.status < 400 && loc) {
+      current = new URL(loc, current).href;
+      continue;
+    }
+    return res;
+  }
+  throw new Error("리디렉션이 너무 많음");
 }
 
+/** 본문을 최대 MAX_BYTES까지만 읽는다 */
+async function readCapped(res: Response): Promise<string> {
+  if (!res.body) return "";
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  while (size < MAX_BYTES) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    size += value.byteLength;
+  }
+  await reader.cancel().catch(() => {});
+  return new TextDecoder().decode(Buffer.concat(chunks).subarray(0, MAX_BYTES));
+}
+
+async function renderWithBrowser(url: string): Promise<string> {
+  await assertPublicUrl(url);
+  // 필요할 때만 불러온다 (GitHub Actions에서 설치)
+  const { chromium } = await import("playwright");
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ userAgent: USER_AGENT, locale: "ko-KR" });
+    await page.goto(url, { waitUntil: "networkidle", timeout: 30_000 });
+    return (await page.content()).slice(0, MAX_BYTES);
+  } finally {
+    await browser.close();
+  }
+}
+
+const robotsCache = new Map<string, string[] | null>();
+
 export const httpFetcher: Fetcher = {
-  async get(url) {
-    const res = await fetchText(url);
+  async get(url, opts) {
+    if (opts?.render) return renderWithBrowser(url);
+    const res = await safeFetch(url, 20_000);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const type = res.headers.get("content-type") ?? "";
-    if (!type.includes("html") && !type.includes("text")) throw new Error(`HTML이 아님 (${type})`);
-    const text = await res.text();
-    return text.slice(0, 3_000_000);
+    if (!/html|text|xml/.test(type)) throw new Error(`HTML이 아님 (${type})`);
+    return readCapped(res);
   },
   async allowed(url) {
     const u = new URL(url);
     if (!robotsCache.has(u.origin)) {
       try {
-        const res = await fetchText(`${u.origin}/robots.txt`, 10_000);
-        robotsCache.set(u.origin, res.ok ? parseRobots(await res.text()) : null);
+        const res = await safeFetch(`${u.origin}/robots.txt`, 10_000);
+        robotsCache.set(u.origin, res.ok ? parseRobots(await readCapped(res)) : null);
       } catch {
         robotsCache.set(u.origin, null);
       }

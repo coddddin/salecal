@@ -21,7 +21,7 @@ concurrency:
 jobs:
   crawl:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -33,9 +33,15 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
+      # '브라우저로 열기'가 켜진 감시 페이지용 (자바스크립트로 그리는 쇼핑몰)
+      - name: 브라우저 설치
+        run: pnpm exec playwright install --with-deps chromium
       - name: 수집 실행
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          # 선택: 네이버 검색 API (없으면 Google 뉴스만 사용)
+          NAVER_CLIENT_ID: ${{ secrets.NAVER_CLIENT_ID }}
+          NAVER_CLIENT_SECRET: ${{ secrets.NAVER_CLIENT_SECRET }}
         run: pnpm crawl ${{ inputs.force && '--force' || '' }}
       - name: 실행 기록 커밋 (주 1회, 60일 비활성 시 예약 중지 방지)
         if: always()

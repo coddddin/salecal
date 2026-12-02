@@ -123,6 +123,7 @@ export function EventsTab() {
                 <span className="font-medium">{e.title}</span>
                 {e.sample && <span className="ml-1.5 rounded-full border border-dashed px-1.5 text-[11px] text-muted">예시</span>}
                 {e.origin === "auto" && <span className="ml-1.5 text-[11px] text-muted">🤖 자동</span>}
+                {e.origin === "pattern" && <span className="ml-1.5 text-[11px] text-muted">🔁 패턴 예상</span>}
                 {e.hidden && <span className="ml-1.5 rounded-full bg-rose-500/15 px-1.5 text-[11px] text-rose-500">신고로 숨김 ({e.reportCount})</span>}
               </span>
               <span className="flex items-center gap-1">

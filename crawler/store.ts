@@ -1,4 +1,4 @@
-import type { Candidate, SaleEvent, SiteRequest, Source } from "../src/data/types";
+import type { Candidate, Pattern, SaleEvent, SiteRequest, Source } from "../src/data/types";
 
 /** 수집기가 쓰는 저장소. 실제는 Firestore, 테스트는 메모리. */
 export interface Store {
@@ -13,6 +13,10 @@ export interface Store {
   addCandidate(c: Candidate): Promise<boolean>;
   pendingSiteRequests(): Promise<SiteRequest[]>;
   updateSiteRequest(id: string, patch: Partial<SiteRequest>): Promise<void>;
+  /** 요청별 투표 수 (siteRequests/{host}/votes/{uid} 집계) */
+  voteCounts(): Promise<Record<string, number>>;
+  allSiteRequests(): Promise<SiteRequest[]>;
+  patterns(): Promise<Pattern[]>;
 }
 
 export class MemoryStore implements Store {
@@ -23,6 +27,8 @@ export class MemoryStore implements Store {
       candidates: Candidate[];
       siteRequests: SiteRequest[];
       reports: Record<string, number>;
+      votes?: Record<string, number>;
+      patterns?: Pattern[];
     },
   ) {}
   async sources() {
@@ -55,5 +61,14 @@ export class MemoryStore implements Store {
   }
   async updateSiteRequest(id: string, patch: Partial<SiteRequest>) {
     Object.assign(this.data.siteRequests.find((r) => r.id === id)!, patch);
+  }
+  async voteCounts() {
+    return this.data.votes ?? {};
+  }
+  async allSiteRequests() {
+    return this.data.siteRequests;
+  }
+  async patterns() {
+    return this.data.patterns ?? [];
   }
 }

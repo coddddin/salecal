@@ -76,16 +76,21 @@ function EventDetail({ event, today }: { event: SaleEvent; today: string }) {
 
       <div className="rounded-xl bg-surface-2 p-3 text-xs leading-relaxed text-muted">
         {event.status === "expected"
-          ? "과거 일정 패턴으로 예상한 날짜예요. 공식 발표가 나오면 확정으로 바뀌고, 알림을 켠 분께 알려드려요."
-          : "공식 채널에서 발표를 확인한 일정이에요."}
+          ? "과거 일정 패턴으로 예상한 날짜예요. 공식 발표가 나오면 확정으로 바뀌어요."
+          : event.origin === "auto"
+            ? "공식 공지 또는 여러 언론 보도에서 자동으로 확인한 일정이에요."
+            : "공식 채널에서 발표를 확인한 일정이에요."}
         <br />
-        마지막 확인: {verified}
+        마지막 확인: {verified} ·{" "}
+        <a href={event.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-foreground">
+          출처 보기
+        </a>
       </div>
 
       <div className="mt-2 flex flex-col gap-2">
         <Button asChild>
-          <a href={event.sourceUrl} target="_blank" rel="noopener noreferrer">
-            <ExternalLink /> 행사 페이지로 이동
+          <a href={brand?.url ?? event.sourceUrl} target="_blank" rel="noopener noreferrer">
+            <ExternalLink /> {brand ? `${brand.name} 바로가기` : "행사 페이지로 이동"}
           </a>
         </Button>
         <div className="grid grid-cols-2 gap-2">

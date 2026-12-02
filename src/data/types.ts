@@ -32,20 +32,28 @@ export interface SaleEvent {
   verifiedAt: string;
   /** 개발용 예시 데이터 표시. 실제 일정에는 넣지 않는다. */
   sample?: boolean;
-  /** manual = 관리자 입력, auto = 수집기 자동 등록 */
-  origin?: "manual" | "auto";
+  /** manual = 관리자 입력, auto = 수집기 자동 등록, pattern = 반복 패턴으로 만든 예상 일정 */
+  origin?: "manual" | "auto" | "pattern";
   /** "정보가 틀려요" 신고 수 (수집기가 집계) */
   reportCount?: number;
   /** 신고가 쌓이면 숨김 */
   hidden?: boolean;
 }
 
-/** 수집기가 감시하는 페이지. Firestore `sources/{id}` */
+/** 수집기가 감시하는 곳. Firestore `sources/{id}` */
 export interface Source {
   id: string;
   brandId: string;
-  /** 공지·이벤트 목록 페이지 주소 */
+  /** page = 공지·이벤트 페이지(기본), news = 뉴스 검색 */
+  kind?: "page" | "news";
+  /** page: 공지·이벤트 목록 페이지 주소 / news: 브랜드 공식 홈페이지(표시용) */
   url: string;
+  /** news: 검색어 (예: "올영세일") — 기사 제목에 이 말이 있어야 사용 */
+  query?: string;
+  /** news: 달력에 보일 행사명 (예: "올영세일") */
+  eventName?: string;
+  /** page: 자바스크립트로 그리는 페이지면 실제 브라우저로 연다 */
+  render?: boolean;
   /** 본문 중 감시할 영역 (CSS 선택자, 선택) */
   selector?: string;
   /** 브랜드 공식 채널이면 true → 자동 등록 허용 */
@@ -74,12 +82,34 @@ export interface Candidate {
   createdAt: string;
 }
 
-/** 사용자의 사이트 추가 요청. Firestore `siteRequests/{host}` */
+/**
+ * 반복되는 정기 세일. 이 규칙으로 앞으로 몇 달치 "예상" 일정을 미리 만든다.
+ * Firestore `patterns/{id}`
+ */
+export interface Pattern {
+  id: string;
+  brandId: string;
+  title: string;
+  /** 열리는 달 (1~12) */
+  months: number[];
+  /** 시작일 (매월 며칠) */
+  startDay: number;
+  /** 진행 일수 */
+  days: number;
+  enabled: boolean;
+  /** 근거 링크 (기사, 공식 공지 등). 예상 일정의 출처로 표시 */
+  sourceUrl: string;
+}
+
+/**
+ * 사용자의 사이트 추가 요청. Firestore `siteRequests/{host}`
+ * 누가 요청했는지는 공개하지 않도록 `siteRequests/{host}/votes/{uid}`에 따로 두고,
+ * votes 수는 수집기가 집계한다.
+ */
 export interface SiteRequest {
   id: string;
   url: string;
   host: string;
-  voters: string[];
   votes: number;
   status: "pending" | "ready" | "failed" | "approved" | "rejected";
   createdAt: string;

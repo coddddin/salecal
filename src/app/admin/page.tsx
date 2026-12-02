@@ -79,6 +79,7 @@ interface LastRun {
   at: string;
   created: string[];
   confirmed: string[];
+  predicted?: string[];
   candidates: number;
   sources: { id: string; status: string }[];
 }
@@ -121,8 +122,8 @@ function AdminShell() {
       {lastRun && (
         <p className="rounded-xl border px-4 py-2.5 text-xs text-muted">
           🤖 마지막 자동 수집 {new Date(lastRun.at).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", dateStyle: "short", timeStyle: "short" })} · 새 일정{" "}
-          {lastRun.created.length} · 확정 {lastRun.confirmed.length} · 승인 대기 +{lastRun.candidates} · 오류{" "}
-          {lastRun.sources.filter((s) => s.status.startsWith("error") || s.status === "robots-blocked").length}
+          {lastRun.created.length} · 확정 {lastRun.confirmed.length} · 예상 {lastRun.predicted?.length ?? 0} · 승인 대기 +{lastRun.candidates} · 오류{" "}
+          {lastRun.sources.filter((s) => s.status.startsWith("error") || s.status === "robots-blocked" || s.status === "empty").length}
         </p>
       )}
       <nav className="flex gap-1 overflow-x-auto rounded-xl border bg-surface p-1" role="tablist">

@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { SaleEvent, Source } from "../../src/data/types";
+import type { Pattern, SaleEvent, Source } from "../../src/data/types";
 import { classify } from "../classify";
 import { extractEvents } from "../extract";
 import { parseRobots, pathAllowed, type Fetcher } from "../fetch";
 import { htmlToText } from "../html";
+import { assertPublicUrl, isPublicIp } from "../net-guard";
+import { parseGoogleNewsRss, type NewsItem, type NewsSearch } from "../news";
+import { predictEvents } from "../patterns";
 import { runCrawl } from "../pipeline";
 import { MemoryStore } from "../store";
 
@@ -105,11 +108,13 @@ test("파이프라인: 자동 등록·확정·후보·변화 없음·신고 숨�
     ],
     events: [ev({ id: "oy-dec", sample: true }), ev({ id: "bad", brandId: "coupang", title: "틀린 일정", start: "2026-12-20", end: "2026-12-22" })],
     candidates: [],
-    siteRequests: [{ id: "newshop.example", url: "https://newshop.example/", host: "newshop.example", voters: ["u1"], votes: 1, status: "pending", createdAt: "" }],
+    siteRequests: [{ id: "newshop.example", url: "https://newshop.example/", host: "newshop.example", votes: 0, status: "pending", createdAt: "" }],
     reports: { bad: 3 },
+    votes: { "newshop.example": 2 },
   });
+  const noNews: NewsSearch = { search: async () => [] };
 
-  const s1 = await runCrawl(store, fetcher, { today: T, now: "2026-11-20T00:00:00Z" });
+  const s1 = await runCrawl(store, { fetcher, news: noNews }, { today: T, now: "2026-11-20T00:00:00Z" });
   assert.deepEqual(s1.confirmed, ["oy-dec"]);
   assert.equal(store.data.events.find((e) => e.id === "oy-dec")!.status, "confirmed");
   assert.equal(store.data.events.find((e) => e.id === "oy-dec")!.sample, false); // 공식 확인되면 예시 표시 해제
@@ -120,9 +125,115 @@ test("파이프라인: 자동 등록·확정·후보·변화 없음·신고 숨�
   assert.match(s1.sources.find((x) => x.id === "gone")!.status, /error/);
   assert.deepEqual(s1.hidden, ["bad"]);
   assert.deepEqual(s1.siteRequests, [{ id: "newshop.example", status: "ready" }]);
+  assert.equal(store.data.siteRequests[0].votes, 2); // 비공개 투표 집계
   assert.equal(store.data.siteRequests[0].test!.pages.find((p) => p.found > 0)!.url, "https://newshop.example/event/list");
 
-  const s2 = await runCrawl(store, fetcher, { today: T, now: "2026-11-20T09:00:00Z" });
+  const s2 = await runCrawl(store, { fetcher, news: noNews }, { today: T, now: "2026-11-20T09:00:00Z" });
   assert.ok(s2.sources.filter((x) => x.id !== "gone").every((x) => x.status === "unchanged"));
   assert.equal(s2.created.length + s2.candidates, 0);
+});
+
+test("뉴스 제목: '내달 1~7일', '1일부터 7일까지' (기사 날짜 기준)", () => {
+  const r = (t: string, ref: string) => extractEvents(t, "2026-11-20", { refDate: ref }).map(({ start, end }) => ({ start, end }));
+  assert.deepEqual(r("올리브영, 내달 1~7일 올영세일", "2026-11-25"), [{ start: "2026-12-01", end: "2026-12-07" }]);
+  assert.deepEqual(r("올리브영 1일부터 7일까지 올영세일 진행", "2026-11-28"), [{ start: "2026-12-01", end: "2026-12-07" }]);
+  assert.deepEqual(r("무신사 무진장 10~21일 개최", "2026-12-03"), [{ start: "2026-12-10", end: "2026-12-21" }]);
+  // 기사 날짜가 없으면(공지 페이지) 월 없는 표현은 읽지 않음
+  assert.deepEqual(extractEvents("1~7일 세일", "2026-11-20"), []);
+  // 월이 있는 형식과 겹쳐 두 번 잡지 않음
+  assert.equal(r("12월 1일~7일 올영세일", "2026-11-25").length, 1);
+});
+
+test("Google 뉴스 RSS 파싱: 언론사 표기 제거, 도메인으로 통일", () => {
+  const xml = `<rss><channel><item><title>올리브영, 내달 1~7일 올영세일 - 머니투데이</title><link>https://news.google.com/a</link>
+  <pubDate>Wed, 25 Nov 2026 01:00:00 GMT</pubDate><source url="https://news.mt.co.kr">머니투데이</source></item></channel></rss>`;
+  assert.deepEqual(parseGoogleNewsRss(xml), [
+    { title: "올리브영, 내달 1~7일 올영세일", description: "", link: "https://news.google.com/a", publisher: "news.mt.co.kr", date: "2026-11-25" },
+  ]);
+});
+
+const news = (items: Partial<NewsItem>[]): NewsSearch => ({
+  search: async () => items.map((i, k) => ({ title: "", description: "", link: `https://n/${k}`, publisher: `p${k}`, date: "2026-11-25", ...i })),
+});
+const newsSrc: Source = { id: "oy-news", brandId: "oliveyoung", kind: "news", url: "https://www.oliveyoung.co.kr", query: "올영세일", eventName: "올영세일", official: false, enabled: true };
+const okFetcher: Fetcher = { get: async () => "", allowed: async () => true };
+const emptyStore = (events: SaleEvent[] = []) =>
+  new MemoryStore({ sources: [newsSrc], events, candidates: [], siteRequests: [], reports: {} });
+
+test("뉴스: 언론사 2곳이 같은 날짜 → 자동 등록, 오래된 기사·검색어 없는 기사 무시", async () => {
+  const store = emptyStore();
+  const s = await runCrawl(store, {
+    fetcher: okFetcher,
+    news: news([
+      { title: "올리브영, 내달 1~7일 올영세일", publisher: "a.com" },
+      { title: "올영세일 1일부터 7일까지", publisher: "b.com" },
+      { title: "올영세일 1~7일", publisher: "c.com", date: "2026-09-01" }, // 오래된 기사
+      { title: "올리브영 신상품 1~7일 증정", publisher: "d.com" }, // 검색어 없음
+    ]),
+  }, { today: "2026-11-26", now: "t" });
+  assert.equal(s.created.length, 1);
+  const e = store.data.events[0];
+  assert.deepEqual([e.title, e.start, e.end, e.status, e.origin], ["올영세일", "2026-12-01", "2026-12-07", "confirmed", "auto"]);
+});
+
+test("뉴스: 1곳만 보도 → 승인 대기, 날짜가 엇갈리면 → 승인 대기", async () => {
+  const one = emptyStore();
+  await runCrawl(one, { fetcher: okFetcher, news: news([{ title: "올영세일 내달 1~7일", publisher: "a.com" }]) }, { today: "2026-11-26", now: "t" });
+  assert.equal(one.data.events.length, 0);
+  assert.equal(one.data.candidates[0].reason, "언론 1곳만 보도");
+
+  const split = emptyStore();
+  await runCrawl(split, {
+    fetcher: okFetcher,
+    news: news([
+      { title: "올영세일 내달 1~7일", publisher: "a.com" },
+      { title: "올영세일 내달 1~7일", publisher: "b.com" },
+      { title: "올영세일 내달 2~8일", publisher: "c.com" },
+      { title: "올영세일 내달 2~8일", publisher: "d.com" },
+    ]),
+  }, { today: "2026-11-26", now: "t" });
+  assert.equal(split.data.events.length, 0);
+  assert.ok(split.data.candidates.every((c) => c.reason === "다른 날짜 보도와 엇갈림"));
+});
+
+test("뉴스: 기존 예상 일정을 보도 날짜로 확정", async () => {
+  const store = emptyStore([ev({ id: "pred", origin: "pattern", start: "2026-12-01", end: "2026-12-07" })]);
+  const s = await runCrawl(store, {
+    fetcher: okFetcher,
+    news: news([
+      { title: "올영세일 내달 2~8일", publisher: "a.com" },
+      { title: "올영세일 2일부터 8일까지", publisher: "b.com" },
+    ]),
+  }, { today: "2026-11-26", now: "t" });
+  assert.deepEqual(s.confirmed, ["pred"]);
+  const e = store.data.events[0];
+  assert.deepEqual([e.status, e.start, e.end], ["confirmed", "2026-12-02", "2026-12-08"]);
+});
+
+test("예상 일정: 반복 패턴 + 작년 일정, 이미 있으면 만들지 않음", () => {
+  const p: Pattern = { id: "p", brandId: "oliveyoung", title: "올영세일", months: [3, 6, 9, 12], startDay: 1, days: 7, enabled: true, sourceUrl: "https://x" };
+  const out = predictEvents([p], [], "2026-12-02", "t");
+  // 12/1은 이미 지남 → 3월만 (120일 이내)
+  assert.deepEqual(out.map((e) => [e.start, e.end]), [["2027-03-01", "2027-03-07"]]);
+
+  const existing = [ev({ id: "x", start: "2027-03-02", end: "2027-03-08", status: "confirmed" })];
+  assert.equal(predictEvents([p], existing, "2026-12-02", "t").length, 0);
+
+  const lastYear = ev({ id: "ly", brandId: "musinsa", title: "무진장 겨울", start: "2026-01-05", end: "2026-01-11", status: "confirmed" });
+  const fromHistory = predictEvents([], [lastYear], "2026-12-02", "t");
+  assert.deepEqual(fromHistory.map((e) => [e.title, e.start, e.status, e.origin]), [["무진장 겨울", "2027-01-05", "expected", "pattern"]]);
+  // 예시 데이터는 근거로 쓰지 않음
+  assert.equal(predictEvents([], [{ ...lastYear, sample: true }], "2026-12-02", "t").length, 0);
+});
+
+test("내부망 주소 차단 (SSRF 방지)", async () => {
+  for (const ip of ["127.0.0.1", "10.0.0.5", "172.16.3.1", "192.168.0.1", "169.254.169.254", "::1", "fd00::1", "::ffff:127.0.0.1", "100.64.0.1"]) {
+    assert.equal(isPublicIp(ip), false, ip);
+  }
+  assert.equal(isPublicIp("8.8.8.8"), true);
+  await assert.rejects(assertPublicUrl("http://169.254.169.254/latest/meta-data"));
+  await assert.rejects(assertPublicUrl("http://evil.example/", async () => ["10.0.0.1"]));
+  await assert.rejects(assertPublicUrl("http://ok.example:8080/", async () => ["8.8.8.8"]));
+  await assert.rejects(assertPublicUrl("file:///etc/passwd"));
+  assert.equal((await assertPublicUrl("https://ok.example/a", async () => ["8.8.8.8"])).pathname, "/a");
 });

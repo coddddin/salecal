@@ -66,6 +66,26 @@ function buildRange(
   return { start, end };
 }
 
+/** 기사 날짜 기준으로 "1~7일"의 월을 정한다. 내달/다음 달이면 다음 달, 이미 지난 날이면 다음 달 */
+function dayOnlyRange(sd: number, ed: number, rel: string | undefined, refDate: string): { start: string; end: string } | null {
+  const [ry, rm] = refDate.split("-").map(Number);
+  let y = ry;
+  let m = rm;
+  const next = () => {
+    m += 1;
+    if (m > 12) {
+      m = 1;
+      y += 1;
+    }
+  };
+  if (rel && /내달|다음/.test(rel)) next();
+  else if (!rel) {
+    const cand = iso(y, m, sd);
+    if (cand && (Date.parse(refDate) - Date.parse(cand)) / 86_400_000 > 7) next();
+  }
+  return buildRange(y, m, sd, undefined, ed < sd ? (m === 12 ? 1 : m + 1) : undefined, ed, refDate);
+}
+
 function cleanTitle(line: string, matched: string): string {
   return line
     .replace(matched, " ")
@@ -88,7 +108,19 @@ function pickTitle(lines: string[], i: number, matched: string): { title: string
   return { title: prev.slice(0, 40), hasKeyword: false };
 }
 
-export function extractEvents(text: string, today: string): Extracted[] {
+// 월 없이 일만 있는 기간: "1~7일", "1일부터 7일까지", "내달 1~7일" (기사 날짜 기준으로만 사용)
+const DAY_RANGE = /(?:(이달|이번\s*달|내달|다음\s*달)\s*)?(\d{1,2})\s*일?\s*(?:~|∼|〜|-|부터)\s*(\d{1,2})\s*일/g;
+
+export interface ExtractOptions {
+  /**
+   * 기사 날짜. 있으면 연도 추정 기준이 되고, "1~7일"처럼 월이 없는 표현도 읽는다.
+   * (공지 페이지에서는 쓰지 않음: 근거 없는 월 추정을 피하기 위해)
+   */
+  refDate?: string;
+}
+
+export function extractEvents(text: string, today: string, opts: ExtractOptions = {}): Extracted[] {
+  const base = opts.refDate ?? today;
   const lines = text
     .split(/\n+/)
     .map((l) => l.replace(/\s+/g, " ").trim())
@@ -97,7 +129,9 @@ export function extractEvents(text: string, today: string): Extracted[] {
   const seen = new Set<string>();
 
   lines.forEach((line, i) => {
+    let rest = line; // 월이 있는 형식으로 읽은 부분을 지운 나머지 (일만 있는 형식 검사용)
     for (const m of line.matchAll(KO_RANGE)) {
+      rest = rest.replace(m[0], " ");
       const [all, sy, sm, sd, ey, em, ed, edOnly] = m;
       const r = buildRange(
         sy ? +sy : undefined,
@@ -106,9 +140,16 @@ export function extractEvents(text: string, today: string): Extracted[] {
         ey ? +ey : undefined,
         em ? +em : undefined,
         ed ? +ed : +edOnly,
-        today,
+        base,
       );
       if (r) push(r, all, i);
+    }
+    if (opts.refDate) {
+      for (const m of rest.matchAll(DAY_RANGE)) {
+        const [all, rel, sd, ed] = m;
+        const r = dayOnlyRange(+sd, +ed, rel, opts.refDate);
+        if (r) push(r, all, i);
+      }
     }
     for (const m of line.matchAll(EN_RANGE)) {
       const [all, smName, sd, sy, emName, ed, ey, edOnly, eyOnly] = m;
@@ -121,7 +162,7 @@ export function extractEvents(text: string, today: string): Extracted[] {
         ey ? +ey : eyOnly ? +eyOnly : undefined,
         em,
         ed ? +ed : +edOnly,
-        today,
+        base,
       );
       if (r) push(r, all, i);
     }

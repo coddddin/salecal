@@ -44,26 +44,30 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // 사이트 추가 요청 (문서 ID = 도메인). 누구나 목록 보기,
-    // 로그인 사용자는 새 요청 또는 기존 요청에 한 표 추가만 가능
+    // 사이트 추가 요청 (문서 ID = 도메인). 목록은 공개, 누가 요청했는지는 비공개.
+    // votes 수는 수집기(서비스 계정)가 votes 하위 문서를 세어 갱신한다.
     match /siteRequests/{host} {
       allow read: if true;
       allow create: if request.auth != null
-        && request.resource.data.keys().hasOnly(['url', 'host', 'voters', 'votes', 'status', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['url', 'host', 'votes', 'status', 'createdAt'])
         && request.resource.data.host == host
         && request.resource.data.url is string
         && request.resource.data.url.size() <= 300
-        && request.resource.data.voters == [request.auth.uid]
-        && request.resource.data.votes == 1
+        && request.resource.data.votes == 0
         && request.resource.data.status == 'pending';
-      allow update: if isAdmin() || (
-        request.auth != null
-        && !(request.auth.uid in resource.data.voters)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['voters', 'votes'])
-        && request.resource.data.voters == resource.data.voters.concat([request.auth.uid])
-        && request.resource.data.votes == resource.data.votes + 1
-      );
-      allow delete: if isAdmin();
+      allow update, delete: if isAdmin();
+
+      // 한 사람당 한 표. 본인 것만 읽고 만들 수 있음
+      match /votes/{uid} {
+        allow read: if request.auth != null && request.auth.uid == uid;
+        allow create: if request.auth != null && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['createdAt']);
+      }
+    }
+
+    // 반복 패턴: 관리자만
+    match /patterns/{id} {
+      allow read, write: if isAdmin();
     }
 
     // 사용자 구독/알림 설정: 본인만

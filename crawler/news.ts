@@ -1,0 +1,113 @@
+import * as cheerio from "cheerio";
+import { USER_AGENT } from "./fetch";
+
+export interface NewsItem {
+  title: string;
+  /** 요약(있을 때). 제목과 함께 날짜를 찾는 데 쓴다 */
+  description: string;
+  link: string;
+  publisher: string;
+  /** 기사 날짜 (YYYY-MM-DD, KST) */
+  date: string;
+}
+
+export interface NewsSearch {
+  search(query: string): Promise<NewsItem[]>;
+}
+
+const kstDate = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(d);
+const stripTags = (s: string) =>
+  cheerio
+    .load(`<x>${s}</x>`)("x")
+    .text()
+    .replace(/\s+/g, " ")
+    .trim();
+
+/** Google 뉴스 RSS. 키가 필요 없지만 요약이 없어 제목만 쓴다. */
+export function parseGoogleNewsRss(xml: string): NewsItem[] {
+  const $ = cheerio.load(xml, { xml: true });
+  return $("item")
+    .toArray()
+    .map((el) => {
+      const it = $(el);
+      const name = it.find("source").text().trim();
+      let title = it.find("title").text().trim();
+      // 제목 끝의 " - 언론사" 제거
+      if (name && title.endsWith(` - ${name}`)) title = title.slice(0, -(name.length + 3));
+      // 언론사는 도메인으로 통일 (네이버 결과와 같은 언론사를 한 곳으로 세기 위해)
+      let publisher = name;
+      try {
+        publisher = new URL(it.find("source").attr("url") ?? "").hostname.replace(/^www\./, "");
+      } catch {}
+      const pub = new Date(it.find("pubDate").text());
+      return { title, description: "", link: it.find("link").text().trim(), publisher, date: isNaN(+pub) ? "" : kstDate(pub) };
+    })
+    .filter((x) => x.title && x.date && x.publisher);
+}
+
+export const googleNews: NewsSearch = {
+  async search(query) {
+    const url = `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&hl=ko&gl=KR&ceid=KR:ko`;
+    const res = await fetch(url, { headers: { "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(20_000) });
+    if (!res.ok) throw new Error(`Google 뉴스 HTTP ${res.status}`);
+    return parseGoogleNewsRss(await res.text());
+  },
+};
+
+interface NaverItem {
+  title: string;
+  originallink: string;
+  link: string;
+  description: string;
+  pubDate: string;
+}
+
+/** 네이버 뉴스 검색 API (무료, 하루 25,000회). 요약문이 있어 날짜를 더 잘 찾는다. */
+export function naverNews(clientId: string, clientSecret: string): NewsSearch {
+  return {
+    async search(query) {
+      const url = `https://openapi.naver.com/v1/search/news.json?query=${encodeURIComponent(query)}&display=30&sort=date`;
+      const res = await fetch(url, {
+        headers: { "X-Naver-Client-Id": clientId, "X-Naver-Client-Secret": clientSecret },
+        signal: AbortSignal.timeout(20_000),
+      });
+      if (!res.ok) throw new Error(`네이버 뉴스 HTTP ${res.status}`);
+      const body = (await res.json()) as { items: NaverItem[] };
+      return body.items.map((i) => {
+        const link = i.originallink || i.link;
+        let publisher = "";
+        try {
+          publisher = new URL(link).hostname.replace(/^www\./, "");
+        } catch {}
+        const pub = new Date(i.pubDate);
+        return {
+          title: stripTags(i.title),
+          description: stripTags(i.description),
+          link,
+          publisher,
+          date: isNaN(+pub) ? "" : kstDate(pub),
+        };
+      });
+    },
+  };
+}
+
+/** 여러 검색원을 합치고 같은 기사(링크)는 하나로 */
+export function combineNews(sources: NewsSearch[]): NewsSearch {
+  return {
+    async search(query) {
+      const results = await Promise.allSettled(sources.map((s) => s.search(query)));
+      const ok = results.filter((r): r is PromiseFulfilledResult<NewsItem[]> => r.status === "fulfilled");
+      if (!ok.length) throw (results[0] as PromiseRejectedResult).reason;
+      const seen = new Set<string>();
+      return ok
+        .flatMap((r) => r.value)
+        .filter((x) => {
+          const key = `${x.publisher}|${x.title}`;
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+    },
+  };
+}

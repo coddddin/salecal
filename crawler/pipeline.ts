@@ -1,37 +1,58 @@
 import { createHash } from "node:crypto";
 import type { SaleEvent, Source } from "../src/data/types";
-import { classify } from "./classify";
-import { extractEvents } from "./extract";
+import { addDays, diffDays } from "../src/lib/dates";
+import { classify, type Decision } from "./classify";
+import { extractEvents, type Extracted } from "./extract";
 import type { Fetcher } from "./fetch";
 import { findEventLinks, htmlToText } from "./html";
+import type { NewsSearch } from "./news";
+import { predictEvents } from "./patterns";
 import type { Store } from "./store";
 
 export const HIDE_AT_REPORTS = 3;
+/** 이 일 수보다 오래된 기사는 쓰지 않는다 (날짜만 바꾼 재탕 기사 방지) */
+export const NEWS_MAX_AGE_DAYS = 30;
+/** 서로 다른 언론사가 이만큼 같은 날짜를 보도하면 자동 등록 */
+export const NEWS_MIN_PUBLISHERS = 2;
 
 export interface RunSummary {
   at: string;
   sources: { id: string; status: string; found?: number }[];
   created: string[];
   confirmed: string[];
+  predicted: string[];
   candidates: number;
   hidden: string[];
   siteRequests: { id: string; status: string }[];
 }
 
-const sha = (s: string) => createHash("sha256").update(s).digest("hex").slice(0, 16);
+export interface Deps {
+  fetcher: Fetcher;
+  news: NewsSearch;
+}
 
-export async function runCrawl(store: Store, fetcher: Fetcher, opts: { today: string; now: string; force?: boolean }): Promise<RunSummary> {
+const sha = (s: string) => createHash("sha256").update(s).digest("hex").slice(0, 16);
+const norm = (s: string) => s.replace(/\s+/g, "").toLowerCase();
+
+export async function runCrawl(store: Store, deps: Deps, opts: { today: string; now: string; force?: boolean }): Promise<RunSummary> {
   const { today, now } = opts;
-  const summary: RunSummary = { at: now, sources: [], created: [], confirmed: [], candidates: 0, hidden: [], siteRequests: [] };
+  const summary: RunSummary = { at: now, sources: [], created: [], confirmed: [], predicted: [], candidates: 0, hidden: [], siteRequests: [] };
   const events: SaleEvent[] = await store.events();
 
-  // 1) 감시 사이트 확인
+  // 1) 감시 대상 확인 (공지 페이지, 뉴스 검색)
   for (const src of await store.sources()) {
-    const res = await checkSource(src);
+    const res = src.kind === "news" ? await checkNews(src) : await checkPage(src);
     summary.sources.push({ id: src.id, ...res });
   }
 
-  // 2) 신고 집계 → 숨김
+  // 2) 반복 패턴·작년 일정으로 예상 일정 채우기 (수집 결과를 반영한 뒤에)
+  for (const e of predictEvents(await store.patterns(), events, today, now)) {
+    const id = await store.createEvent(e);
+    events.push({ ...e, id });
+    summary.predicted.push(id);
+  }
+
+  // 3) 신고 집계 → 숨김
   const counts = await store.reportCounts();
   for (const e of events) {
     const n = counts[e.id] ?? 0;
@@ -43,7 +64,12 @@ export async function runCrawl(store: Store, fetcher: Fetcher, opts: { today: st
     }
   }
 
-  // 3) 사이트 요청 시험 수집
+  // 4) 사이트 요청: 투표 집계 + 새 요청 시험 수집
+  const votes = await store.voteCounts();
+  for (const r of await store.allSiteRequests()) {
+    const n = votes[r.id] ?? 0;
+    if (r.votes !== n) await store.updateSiteRequest(r.id, { votes: n });
+  }
   for (const req of await store.pendingSiteRequests()) {
     const status = await testSiteRequest(req.id, req.url);
     summary.siteRequests.push({ id: req.id, status });
@@ -51,13 +77,62 @@ export async function runCrawl(store: Store, fetcher: Fetcher, opts: { today: st
 
   return summary;
 
-  async function checkSource(src: Source): Promise<{ status: string; found?: number }> {
+  /** 추출 결과 하나를 분류대로 반영 */
+  async function apply(x: Extracted, d: Decision, src: Source, sourceUrl: string) {
+    if (d.kind === "create") {
+      const e: Omit<SaleEvent, "id"> = {
+        brandId: src.brandId,
+        title: x.title,
+        start: x.start,
+        end: x.end,
+        status: "confirmed",
+        sourceUrl,
+        verifiedAt: now,
+        origin: "auto",
+        summary: x.snippet.slice(0, 120),
+      };
+      const id = await store.createEvent(e);
+      events.push({ ...e, id });
+      summary.created.push(id);
+    } else if (d.kind === "confirm") {
+      const patch = { status: "confirmed" as const, start: x.start, end: x.end, sourceUrl, verifiedAt: now, sample: false };
+      await store.updateEvent(d.eventId, patch);
+      Object.assign(events.find((e) => e.id === d.eventId)!, patch);
+      summary.confirmed.push(d.eventId);
+    } else if (d.kind === "touch") {
+      await store.updateEvent(d.eventId, { verifiedAt: now });
+    } else if (d.kind === "candidate") {
+      const added = await store.addCandidate({
+        id: sha(`${src.brandId}|${x.start}|${x.end}|${x.title}`),
+        sourceId: src.id,
+        sourceUrl,
+        brandId: src.brandId,
+        title: x.title,
+        start: x.start,
+        end: x.end,
+        snippet: x.snippet,
+        reason: d.reason,
+        ...(d.relatedEventId ? { relatedEventId: d.relatedEventId } : {}),
+        status: "pending",
+        createdAt: now,
+      });
+      if (added) summary.candidates++;
+    }
+  }
+
+  async function fail(src: Source, err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    await store.updateSource(src.id, { lastCheckedAt: now, lastError: msg.slice(0, 200) });
+    return { status: `error: ${msg.slice(0, 80)}` };
+  }
+
+  async function checkPage(src: Source): Promise<{ status: string; found?: number }> {
     try {
-      if (!(await fetcher.allowed(src.url))) {
+      if (!(await deps.fetcher.allowed(src.url))) {
         await store.updateSource(src.id, { lastCheckedAt: now, lastError: "robots.txt가 수집을 막음" });
         return { status: "robots-blocked" };
       }
-      const text = htmlToText(await fetcher.get(src.url), src.selector);
+      const text = htmlToText(await deps.fetcher.get(src.url, { render: src.render }), src.selector);
       const hash = sha(text);
       if (!opts.force && hash === src.lastHash) {
         await store.updateSource(src.id, { lastCheckedAt: now, lastError: "" });
@@ -65,71 +140,85 @@ export async function runCrawl(store: Store, fetcher: Fetcher, opts: { today: st
       }
       const found = extractEvents(text, today);
       for (const x of found) {
-        const d = classify(x, { brandId: src.brandId, official: src.official, today, existing: events });
-        if (d.kind === "create") {
-          const e: Omit<SaleEvent, "id"> = {
-            brandId: src.brandId,
-            title: x.title,
-            start: x.start,
-            end: x.end,
-            status: "confirmed",
-            sourceUrl: src.url,
-            verifiedAt: now,
-            origin: "auto",
-            summary: x.snippet.slice(0, 120),
-          };
-          const id = await store.createEvent(e);
-          events.push({ ...e, id });
-          summary.created.push(id);
-        } else if (d.kind === "confirm") {
-          const patch = { status: "confirmed" as const, start: x.start, end: x.end, sourceUrl: src.url, verifiedAt: now, sample: false };
-          await store.updateEvent(d.eventId, patch);
-          Object.assign(events.find((e) => e.id === d.eventId)!, patch);
-          summary.confirmed.push(d.eventId);
-        } else if (d.kind === "touch") {
-          await store.updateEvent(d.eventId, { verifiedAt: now });
-        } else if (d.kind === "candidate") {
-          const added = await store.addCandidate({
-            id: sha(`${src.brandId}|${x.start}|${x.end}|${x.title}`),
-            sourceId: src.id,
-            sourceUrl: src.url,
-            brandId: src.brandId,
-            title: x.title,
-            start: x.start,
-            end: x.end,
-            snippet: x.snippet,
-            reason: d.reason,
-            ...(d.relatedEventId ? { relatedEventId: d.relatedEventId } : {}),
-            status: "pending",
-            createdAt: now,
-          });
-          if (added) summary.candidates++;
+        await apply(x, classify(x, { brandId: src.brandId, official: src.official, today, existing: events }), src, src.url);
+      }
+      // 날짜도 못 찾고 글자도 거의 없으면 자바스크립트로 그리는 페이지일 가능성이 큼
+      const hint = !found.length && text.length < 200 && !src.render ? "본문이 거의 비어 있음: 자바스크립트 페이지면 '브라우저로 열기'를 켜세요" : "";
+      await store.updateSource(src.id, { lastCheckedAt: now, lastChangedAt: now, lastHash: hash, lastError: hint });
+      return { status: hint ? "empty" : "changed", found: found.length };
+    } catch (err) {
+      return fail(src, err);
+    }
+  }
+
+  /**
+   * 뉴스 검색: 최근 기사 중 제목(+요약)에 검색어가 있는 것만 보고,
+   * 같은 기간을 보도한 서로 다른 언론사 수로 신뢰도를 정한다.
+   */
+  async function checkNews(src: Source): Promise<{ status: string; found?: number }> {
+    try {
+      const query = src.query?.trim();
+      if (!query) throw new Error("검색어가 없음");
+      const name = src.eventName?.trim() || query;
+      const items = (await deps.news.search(query)).filter((it) => {
+        const age = diffDays(it.date, today);
+        return age >= 0 && age <= NEWS_MAX_AGE_DAYS && norm(`${it.title} ${it.description}`).includes(norm(query));
+      });
+      const hash = sha(items.map((i) => i.link).sort().join("|"));
+      if (!opts.force && hash === src.lastHash) {
+        await store.updateSource(src.id, { lastCheckedAt: now, lastError: "" });
+        return { status: "unchanged" };
+      }
+
+      // 기간별로 보도한 언론사 모으기
+      const groups = new Map<string, { start: string; end: string; publishers: Set<string>; first: (typeof items)[number] }>();
+      for (const it of items) {
+        for (const x of extractEvents(`${it.title}\n${it.description}`, today, { refDate: it.date })) {
+          if (x.end < today || diffDays(x.start, x.end) > 60) continue;
+          const key = `${x.start}|${x.end}`;
+          const g = groups.get(key) ?? { start: x.start, end: x.end, publishers: new Set<string>(), first: it };
+          g.publishers.add(it.publisher);
+          groups.set(key, g);
         }
       }
+      const ranked = [...groups.values()].sort((a, b) => b.publishers.size - a.publishers.size || a.start.localeCompare(b.start));
+      for (const [i, g] of ranked.entries()) {
+        const n = g.publishers.size;
+        // 가장 많이 보도된 기간만 자동 등록 후보. 다른 기간은 충돌로 보고 사람 확인
+        const trusted = i === 0 && n >= NEWS_MIN_PUBLISHERS && (ranked[1]?.publishers.size ?? 0) < n;
+        const x: Extracted = {
+          title: name,
+          start: g.start,
+          end: g.end,
+          snippet: `[${[...g.publishers].join(", ")}] ${g.first.title}`.slice(0, 200),
+          hasKeyword: true,
+        };
+        const reason = n < NEWS_MIN_PUBLISHERS ? `언론 ${n}곳만 보도` : "다른 날짜 보도와 엇갈림";
+        await apply(x, classify(x, { brandId: src.brandId, official: trusted, today, existing: events, untrustedReason: reason }), src, g.first.link);
+      }
       await store.updateSource(src.id, { lastCheckedAt: now, lastChangedAt: now, lastHash: hash, lastError: "" });
-      return { status: "changed", found: found.length };
+      return { status: "changed", found: ranked.length };
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      await store.updateSource(src.id, { lastCheckedAt: now, lastError: msg.slice(0, 200) });
-      return { status: `error: ${msg.slice(0, 80)}` };
+      return fail(src, err);
     }
   }
 
   async function testSiteRequest(id: string, url: string): Promise<string> {
     try {
-      const robotsAllowed = await fetcher.allowed(url);
+      const robotsAllowed = await deps.fetcher.allowed(url);
       if (!robotsAllowed) {
         await store.updateSiteRequest(id, { status: "failed", test: { at: now, robotsAllowed, pages: [], error: "robots.txt가 수집을 막음" } });
         return "failed";
       }
-      const home = await fetcher.get(url);
+      // 사용자 요청 주소는 브라우저로 열지 않는다 (안전)
+      const home = await deps.fetcher.get(url);
       const urls = [url, ...findEventLinks(home, url)];
       const pages: { url: string; found: number; sample?: string }[] = [];
       for (const u of urls) {
-        if (u !== url && !(await fetcher.allowed(u))) continue;
+        if (u !== url && !(await deps.fetcher.allowed(u))) continue;
         try {
-          const html = u === url ? home : await fetcher.get(u);
-          const found = extractEvents(htmlToText(html), today).filter((x) => x.end >= today);
+          const html = u === url ? home : await deps.fetcher.get(u);
+          const found = extractEvents(htmlToText(html), today).filter((x) => x.end >= today && x.end <= addDays(today, 200));
           pages.push({ url: u, found: found.length, ...(found[0] ? { sample: `${found[0].title} (${found[0].start}~${found[0].end})` } : {}) });
         } catch {
           pages.push({ url: u, found: 0 });
@@ -138,7 +227,7 @@ export async function runCrawl(store: Store, fetcher: Fetcher, opts: { today: st
       const status = pages.some((p) => p.found > 0) ? "ready" : "failed";
       await store.updateSiteRequest(id, {
         status,
-        test: { at: now, robotsAllowed, pages, ...(status === "failed" ? { error: "일정을 찾지 못함" } : {}) },
+        test: { at: now, robotsAllowed, pages, ...(status === "failed" ? { error: "일정을 찾지 못함 (뉴스 검색으로 추가할 수 있어요)" } : {}) },
       });
       return status;
     } catch (err) {

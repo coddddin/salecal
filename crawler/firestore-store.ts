@@ -1,6 +1,6 @@
 import { cert, initializeApp } from "firebase-admin/app";
 import { getFirestore, type Firestore } from "firebase-admin/firestore";
-import type { Candidate, SaleEvent, SiteRequest, Source } from "../src/data/types";
+import type { Candidate, Pattern, SaleEvent, SiteRequest, Source } from "../src/data/types";
 import type { Store } from "./store";
 
 /** 서비스 계정 JSON(환경변수 FIREBASE_SERVICE_ACCOUNT)으로 접속 */
@@ -38,8 +38,8 @@ export class FirestoreStore implements Store {
     const snap = await this.db.collectionGroup("reports").get();
     const counts: Record<string, number> = {};
     for (const d of snap.docs) {
-      const eventId = d.ref.parent.parent?.id;
-      if (eventId) counts[eventId] = (counts[eventId] ?? 0) + 1;
+      const parent = d.ref.parent.parent;
+      if (parent?.parent.id === "events") counts[parent.id] = (counts[parent.id] ?? 0) + 1;
     }
     return counts;
   }
@@ -58,5 +58,22 @@ export class FirestoreStore implements Store {
   }
   async updateSiteRequest(id: string, patch: Partial<SiteRequest>) {
     await this.db.collection("siteRequests").doc(id).set(patch, { merge: true });
+  }
+  async voteCounts() {
+    const snap = await this.db.collectionGroup("votes").get();
+    const counts: Record<string, number> = {};
+    for (const d of snap.docs) {
+      const parent = d.ref.parent.parent;
+      if (parent?.parent.id === "siteRequests") counts[parent.id] = (counts[parent.id] ?? 0) + 1;
+    }
+    return counts;
+  }
+  async allSiteRequests() {
+    const snap = await this.db.collection("siteRequests").get();
+    return snap.docs.map((d) => withId<SiteRequest>(d));
+  }
+  async patterns() {
+    const snap = await this.db.collection("patterns").where("enabled", "==", true).get();
+    return snap.docs.map((d) => withId<Pattern>(d));
   }
 }

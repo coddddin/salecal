@@ -1,6 +1,6 @@
 "use client";
 
-import { collection, doc, getDoc, getDocs, getFirestore, increment, arrayUnion, limit, orderBy, query, setDoc, updateDoc } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, getFirestore, limit, orderBy, query, writeBatch } from "firebase/firestore";
 import { Plus, ThumbsUp } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useBrands } from "@/components/brands-context";
@@ -50,6 +50,21 @@ function SiteRequestPanel() {
   const [busy, setBusy] = useState(false);
   const [list, setList] = useState<SiteRequest[] | null>(null);
   const [version, setVersion] = useState(0);
+  const [mine, setMine] = useState<Set<string>>(new Set());
+
+  // 내가 이미 요청한 사이트 (투표 문서는 본인만 읽을 수 있음)
+  useEffect(() => {
+    const app = firebaseApp();
+    if (!app || !user || !list?.length) return;
+    let alive = true;
+    const db = getFirestore(app);
+    Promise.all(list.map((r) => getDoc(doc(db, "siteRequests", r.id, "votes", user.uid)).then((d) => (d.exists() ? r.id : null))))
+      .then((ids) => alive && setMine(new Set(ids.filter((x): x is string => Boolean(x)))))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [user, list]);
 
   useEffect(() => {
     const app = firebaseApp();
@@ -67,15 +82,16 @@ function SiteRequestPanel() {
     if (!user) return signInWithGoogle();
     const db = getFirestore(firebaseApp()!);
     const ref = doc(db, "siteRequests", host);
-    const snap = await getDoc(ref);
-    if (!snap.exists()) {
-      await setDoc(ref, { url, host, voters: [user.uid], votes: 1, status: "pending", createdAt: new Date().toISOString() });
-      return "요청했어요! 다음 수집 때 자동으로 시험해 볼게요.";
-    }
-    const data = snap.data() as SiteRequest;
-    if (data.voters.includes(user.uid)) return "이미 요청한 사이트예요.";
-    await updateDoc(ref, { voters: arrayUnion(user.uid), votes: increment(1) });
-    return `함께 요청했어요. 지금 ${data.votes + 1}명이 원하고 있어요.`;
+    const voteRef = doc(db, "siteRequests", host, "votes", user.uid);
+    if ((await getDoc(voteRef)).exists()) return "이미 요청한 사이트예요.";
+    const isNew = !(await getDoc(ref)).exists();
+    const now = new Date().toISOString();
+    const batch = writeBatch(db);
+    if (isNew) batch.set(ref, { url, host, votes: 0, status: "pending", createdAt: now });
+    batch.set(voteRef, { createdAt: now });
+    await batch.commit();
+    setMine((m) => new Set(m).add(host));
+    return isNew ? "요청했어요! 다음 자동 수집 때 이 사이트를 시험해 볼게요." : "함께 요청했어요. 요청 수는 하루 두 번 집계돼요.";
   };
 
   const submit = async (e: React.FormEvent) => {
@@ -133,7 +149,9 @@ function SiteRequestPanel() {
       </form>
 
       <section>
-        <h3 className="mb-2 text-sm font-semibold">많이 요청된 사이트</h3>
+        <h3 className="mb-2 text-sm font-semibold">
+          많이 요청된 사이트 <span className="font-normal text-muted">· 요청 수는 하루 두 번 집계</span>
+        </h3>
         {list === null ? (
           <p className="text-sm text-muted">불러오는 중…</p>
         ) : list.length === 0 ? (
@@ -141,7 +159,7 @@ function SiteRequestPanel() {
         ) : (
           <ul className="flex flex-col gap-1.5">
             {list.map((r) => {
-              const mine = user ? r.voters.includes(user.uid) : false;
+              const voted = mine.has(r.id);
               return (
                 <li key={r.id} className="flex items-center gap-3 rounded-lg border bg-surface px-3 py-2 text-sm">
                   <span className="min-w-0 flex-1">
@@ -149,9 +167,9 @@ function SiteRequestPanel() {
                     <span className="text-xs text-muted">{STATUS[r.status]}</span>
                   </span>
                   <Button
-                    variant={mine ? "ghost" : "outline"}
+                    variant={voted ? "ghost" : "outline"}
                     size="sm"
-                    disabled={mine || busy || r.status === "approved" || r.status === "rejected"}
+                    disabled={voted || busy || r.status === "approved" || r.status === "rejected"}
                     onClick={async () => {
                       setBusy(true);
                       try {

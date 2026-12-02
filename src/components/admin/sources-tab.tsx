@@ -1,18 +1,19 @@
 "use client";
 
 import { addDoc, collection, deleteDoc, doc, getDocs, getFirestore, updateDoc, writeBatch } from "firebase/firestore";
-import { ExternalLink, ListPlus, Pencil, Plus, Trash2 } from "lucide-react";
+import { ExternalLink, ListPlus, Newspaper, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useBrands } from "@/components/brands-context";
 import { Button } from "@/components/ui/button";
-import { DEFAULT_SOURCES } from "@/data/sources";
-import type { Source } from "@/data/types";
+import { DEFAULT_PATTERNS, DEFAULT_SOURCES } from "@/data/sources";
+import type { Pattern, Source } from "@/data/types";
 import { firebaseApp } from "@/lib/firebase";
 import { cn } from "@/lib/utils";
 
 const WORKFLOW_URL = "https://github.com/coddddin/salecal/actions/workflows/crawl.yml";
+const input = "h-9 rounded-lg border bg-background px-3 text-sm outline-none focus:border-accent";
 
-function ago(iso?: string) {
+export function ago(iso?: string) {
   if (!iso) return "아직 안 함";
   const m = Math.round((Date.now() - Date.parse(iso)) / 60_000);
   if (m < 60) return `${m}분 전`;
@@ -20,24 +21,21 @@ function ago(iso?: string) {
   return `${Math.round(m / 1440)}일 전`;
 }
 
-export function SourcesTab() {
+/** 목록 불러오기 + 작업 실행 후 다시 불러오기 */
+function useCollection<T>(name: string) {
   const db = useMemo(() => getFirestore(firebaseApp()!), []);
-  const { brands, byId } = useBrands();
-  const [items, setItems] = useState<Source[] | null>(null);
+  const [items, setItems] = useState<T[] | null>(null);
   const [version, setVersion] = useState(0);
   const [msg, setMsg] = useState("");
-  const [editing, setEditing] = useState<Source | "new" | null>(null);
-
   useEffect(() => {
     let alive = true;
-    getDocs(collection(db, "sources"))
-      .then((s) => alive && setItems(s.docs.map((d) => ({ ...(d.data() as Source), id: d.id })).sort((a, b) => Number(b.enabled) - Number(a.enabled))))
+    getDocs(collection(db, name))
+      .then((s) => alive && setItems(s.docs.map((d) => ({ ...(d.data() as T), id: d.id }))))
       .catch((e) => alive && setMsg(String(e)));
     return () => {
       alive = false;
     };
-  }, [db, version]);
-
+  }, [db, name, version]);
   const run = async (label: string, fn: () => Promise<unknown>) => {
     setMsg("");
     try {
@@ -48,91 +46,107 @@ export function SourcesTab() {
       setMsg(`${label} 실패: ${e instanceof Error ? e.message : String(e)}`);
     }
   };
+  return { db, items, msg, run };
+}
+
+export function SourcesTab() {
+  const { db, items, msg, run } = useCollection<Source>("sources");
+  const { brands, byId } = useBrands();
+  const [editing, setEditing] = useState<Source | "new" | null>(null);
+  const sorted = items?.slice().sort((a, b) => Number(b.enabled) - Number(a.enabled) || a.brandId.localeCompare(b.brandId));
 
   const createDefaults = () =>
     run("기본 감시 목록 만들기", async () => {
-      const have = new Set(items?.map((s) => s.url));
+      const key = (s: Omit<Source, "id">) => `${s.kind ?? "page"}|${s.brandId}|${s.query ?? s.url}`;
+      const have = new Set(items?.map(key));
       const batch = writeBatch(db);
-      for (const s of DEFAULT_SOURCES) if (!have.has(s.url)) batch.set(doc(collection(db, "sources")), s);
+      for (const s of DEFAULT_SOURCES) if (!have.has(key(s))) batch.set(doc(collection(db, "sources")), s);
       await batch.commit();
     });
 
   return (
-    <section className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <p className="mr-auto text-sm text-muted">
-          수집기가 매일 09시·18시에 아래 페이지를 확인해요.{" "}
-          <a href={WORKFLOW_URL} target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">
-            지금 실행 / 실행 기록 →
-          </a>
-        </p>
-        {items?.length === 0 && (
-          <Button variant="outline" onClick={createDefaults}>
-            <ListPlus /> 기본 목록 만들기
-          </Button>
-        )}
-        <Button onClick={() => setEditing("new")}>
-          <Plus /> 페이지 추가
-        </Button>
-      </div>
-      <p className="rounded-lg border border-dashed px-3 py-2 text-xs text-muted">
-        <b className="text-foreground">공식 출처</b>로 표시한 페이지에서 찾은 세일만 자동으로 달력에 올라가고, 나머지는 &lsquo;승인 대기&rsquo;로 가요. 홈페이지보다 <b className="text-foreground">이벤트·공지 목록 페이지</b>를 넣어야 정확해요.
-      </p>
-      {msg && <p className="rounded-lg bg-surface-2 px-3 py-2 text-sm">{msg}</p>}
-
-      {editing && (
-        <SourceForm
-          initial={editing === "new" ? null : editing}
-          brands={brands.map((b) => ({ id: b.id, name: b.name }))}
-          onCancel={() => setEditing(null)}
-          onSave={(data) =>
-            run(editing === "new" ? "페이지 추가" : "수정", async () => {
-              if (editing === "new") await addDoc(collection(db, "sources"), data);
-              else await updateDoc(doc(db, "sources", editing.id), { ...data, lastHash: "" });
-              setEditing(null);
-            })
-          }
-        />
-      )}
-
-      <ul className="divide-y overflow-hidden rounded-xl border bg-surface">
-        {items?.map((s) => (
-          <li key={s.id} className={cn("flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm", !s.enabled && "opacity-60")}>
-            <label className="flex items-center gap-2" title="감시 켜기/끄기">
-              <input
-                type="checkbox"
-                className="size-4 accent-[var(--accent)]"
-                checked={s.enabled}
-                onChange={(e) => run(e.target.checked ? "감시 켬" : "감시 끔", () => updateDoc(doc(db, "sources", s.id), { enabled: e.target.checked }))}
-              />
-              <b className="w-20 truncate">{byId[s.brandId]?.name ?? s.brandId}</b>
-            </label>
-            <a href={s.url} target="_blank" rel="noopener noreferrer" className="flex min-w-0 flex-1 items-center gap-1 text-xs text-muted hover:text-foreground">
-              <span className="truncate">{s.url}</span>
-              <ExternalLink className="size-3 shrink-0" />
+    <div className="flex flex-col gap-8">
+      <section className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="mr-auto text-sm text-muted">
+            매일 09시·18시에 자동으로 확인해요.{" "}
+            <a href={WORKFLOW_URL} target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">
+              지금 실행 / 실행 기록 →
             </a>
-            {s.official && <span className="rounded-full bg-live/15 px-2 py-0.5 text-[11px] font-semibold text-live">공식</span>}
-            <span className={cn("w-full text-xs sm:w-auto", s.lastError ? "text-rose-500" : "text-muted")}>
-              {s.lastError ? `오류: ${s.lastError}` : `확인 ${ago(s.lastCheckedAt)}`}
-            </span>
-            <span className="ml-auto flex">
-              <Button variant="ghost" size="icon" onClick={() => setEditing(s)} aria-label="수정">
-                <Pencil />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="삭제"
-                onClick={() => confirm("이 감시 페이지를 삭제할까요?") && run("삭제", () => deleteDoc(doc(db, "sources", s.id)))}
-              >
-                <Trash2 />
-              </Button>
-            </span>
-          </li>
-        ))}
-        {items?.length === 0 && <li className="p-8 text-center text-sm text-muted">감시 중인 페이지가 없어요. &lsquo;기본 목록 만들기&rsquo;부터 눌러 보세요.</li>}
-      </ul>
-    </section>
+          </p>
+          <Button variant="outline" onClick={createDefaults}>
+            <ListPlus /> 기본 목록 채우기
+          </Button>
+          <Button onClick={() => setEditing("new")}>
+            <Plus /> 추가
+          </Button>
+        </div>
+        <div className="rounded-lg border border-dashed px-3 py-2 text-xs leading-relaxed text-muted">
+          <b className="text-foreground">공지 페이지</b>: &lsquo;공식 출처&rsquo;면 찾은 세일을 바로 등록해요. 홈페이지보다 이벤트·공지 목록 페이지가 정확해요.
+          <br />
+          <b className="text-foreground">뉴스 검색</b>: 최근 30일 기사 제목에 검색어가 있는 것만 보고, 서로 다른 언론사 2곳 이상이 같은 날짜를 보도하면 등록해요.
+        </div>
+        {msg && <p className="rounded-lg bg-surface-2 px-3 py-2 text-sm">{msg}</p>}
+
+        {editing && (
+          <SourceForm
+            initial={editing === "new" ? null : editing}
+            brands={brands.map((b) => ({ id: b.id, name: b.name, url: b.url }))}
+            onCancel={() => setEditing(null)}
+            onSave={(data) =>
+              run(editing === "new" ? "추가" : "수정", async () => {
+                if (editing === "new") await addDoc(collection(db, "sources"), data);
+                else await updateDoc(doc(db, "sources", editing.id), { ...data, lastHash: "" });
+                setEditing(null);
+              })
+            }
+          />
+        )}
+
+        <ul className="divide-y overflow-hidden rounded-xl border bg-surface">
+          {sorted?.map((s) => (
+            <li key={s.id} className={cn("flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm", !s.enabled && "opacity-60")}>
+              <label className="flex items-center gap-2" title="감시 켜기/끄기">
+                <input
+                  type="checkbox"
+                  className="size-4 accent-[var(--accent)]"
+                  checked={s.enabled}
+                  onChange={(e) => run(e.target.checked ? "감시 켬" : "감시 끔", () => updateDoc(doc(db, "sources", s.id), { enabled: e.target.checked }))}
+                />
+                <b className="w-20 truncate">{byId[s.brandId]?.name ?? s.brandId}</b>
+              </label>
+              {s.kind === "news" ? (
+                <span className="flex min-w-0 flex-1 items-center gap-1.5 text-xs">
+                  <Newspaper className="size-3.5 shrink-0 text-muted" />
+                  뉴스 검색 <b>&ldquo;{s.query}&rdquo;</b>
+                </span>
+              ) : (
+                <a href={s.url} target="_blank" rel="noopener noreferrer" className="flex min-w-0 flex-1 items-center gap-1 text-xs text-muted hover:text-foreground">
+                  <span className="truncate">{s.url}</span>
+                  <ExternalLink className="size-3 shrink-0" />
+                </a>
+              )}
+              {s.render && <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] text-muted">브라우저</span>}
+              {s.kind !== "news" && s.official && <span className="rounded-full bg-live/15 px-2 py-0.5 text-[11px] font-semibold text-live">공식</span>}
+              <span className={cn("w-full text-xs sm:w-auto", s.lastError ? "text-rose-500" : "text-muted")}>
+                {s.lastError ? s.lastError : `확인 ${ago(s.lastCheckedAt)}`}
+              </span>
+              <span className="ml-auto flex">
+                <Button variant="ghost" size="icon" onClick={() => setEditing(s)} aria-label="수정">
+                  <Pencil />
+                </Button>
+                <Button variant="ghost" size="icon" aria-label="삭제" onClick={() => confirm("삭제할까요?") && run("삭제", () => deleteDoc(doc(db, "sources", s.id)))}>
+                  <Trash2 />
+                </Button>
+              </span>
+            </li>
+          ))}
+          {items?.length === 0 && <li className="p-8 text-center text-sm text-muted">감시 대상이 없어요. &lsquo;기본 목록 채우기&rsquo;를 눌러 보세요.</li>}
+        </ul>
+      </section>
+
+      <PatternsSection />
+    </div>
   );
 }
 
@@ -143,34 +157,195 @@ function SourceForm({
   onCancel,
 }: {
   initial: Source | null;
-  brands: { id: string; name: string }[];
+  brands: { id: string; name: string; url: string }[];
   onSave: (d: Omit<Source, "id">) => void;
   onCancel: () => void;
 }) {
+  const [kind, setKind] = useState<"page" | "news">(initial?.kind ?? "page");
   const [brandId, setBrandId] = useState(initial?.brandId ?? "");
   const [url, setUrl] = useState(initial?.url ?? "");
   const [selector, setSelector] = useState(initial?.selector ?? "");
   const [official, setOfficial] = useState(initial?.official ?? true);
+  const [render, setRender] = useState(initial?.render ?? false);
+  const [query, setQuery] = useState(initial?.query ?? "");
+  const [eventName, setEventName] = useState(initial?.eventName ?? "");
   const [error, setError] = useState("");
-  const input = "h-9 rounded-lg border bg-background px-3 text-sm outline-none focus:border-accent";
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!brandId) return setError("브랜드를 골라 주세요.");
+    const base = { brandId, enabled: initial?.enabled ?? true };
+    if (kind === "news") {
+      if (query.trim().length < 2) return setError("검색어를 2자 이상 넣어 주세요. (예: 올영세일)");
+      const brandUrl = brands.find((b) => b.id === brandId)?.url ?? "";
+      return onSave({ ...base, kind, url: brandUrl, query: query.trim(), eventName: eventName.trim() || query.trim(), official: false });
+    }
+    try {
+      const u = new URL(url.trim());
+      if (!/^https?:$/.test(u.protocol)) throw new Error();
+    } catch {
+      return setError("http(s) 주소를 넣어 주세요.");
+    }
+    onSave({ ...base, kind, url: url.trim(), official, render, ...(selector.trim() ? { selector: selector.trim() } : {}) });
+  };
+
+  return (
+    <form className="flex flex-col gap-3 rounded-xl border bg-surface p-4" onSubmit={submit}>
+      <div className="flex items-center gap-2">
+        <b className="mr-auto">{initial ? "수정" : "감시 대상 추가"}</b>
+        {(["page", "news"] as const).map((k) => (
+          <button
+            key={k}
+            type="button"
+            aria-pressed={kind === k}
+            onClick={() => setKind(k)}
+            className={cn("rounded-lg border px-3 py-1.5 text-xs", kind === k ? "border-accent bg-accent/10 font-semibold" : "text-muted")}
+          >
+            {k === "page" ? "공지 페이지" : "뉴스 검색"}
+          </button>
+        ))}
+      </div>
+      <select className={input} value={brandId} onChange={(e) => setBrandId(e.target.value)} aria-label="브랜드">
+        <option value="">브랜드 선택</option>
+        {brands.map((b) => (
+          <option key={b.id} value={b.id}>
+            {b.name}
+          </option>
+        ))}
+      </select>
+      {kind === "news" ? (
+        <div className="grid gap-2 sm:grid-cols-2">
+          <input className={input} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="검색어 (예: 올영세일)" aria-label="검색어" />
+          <input className={input} value={eventName} onChange={(e) => setEventName(e.target.value)} placeholder="달력에 보일 이름 (비우면 검색어)" aria-label="행사명" />
+        </div>
+      ) : (
+        <>
+          <input className={input} value={url} onChange={(e) => setUrl(e.target.value)} placeholder="이벤트·공지 목록 페이지 https://" aria-label="페이지 주소" />
+          <input className={input} value={selector} onChange={(e) => setSelector(e.target.value)} placeholder="감시할 영역 CSS 선택자 (선택, 예: .event-list)" aria-label="CSS 선택자" />
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" className="size-4 accent-[var(--accent)]" checked={official} onChange={(e) => setOfficial(e.target.checked)} />
+            공식 출처 (찾은 세일을 바로 등록)
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" className="size-4 accent-[var(--accent)]" checked={render} onChange={(e) => setRender(e.target.checked)} />
+            브라우저로 열기 (자바스크립트로 그리는 페이지, 수집이 느려짐)
+          </label>
+        </>
+      )}
+      {error && <p className="text-sm text-rose-500">{error}</p>}
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="ghost" onClick={onCancel}>
+          취소
+        </Button>
+        <Button type="submit">저장</Button>
+      </div>
+    </form>
+  );
+}
+
+const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
+
+function PatternsSection() {
+  const { db, items, msg, run } = useCollection<Pattern>("patterns");
+  const { brands, byId } = useBrands();
+  const [adding, setAdding] = useState(false);
+
+  const addDefaults = () =>
+    run("기본 패턴 채우기", async () => {
+      const have = new Set(items?.map((p) => `${p.brandId}|${p.title}`));
+      const batch = writeBatch(db);
+      for (const p of DEFAULT_PATTERNS) if (!have.has(`${p.brandId}|${p.title}`)) batch.set(doc(collection(db, "patterns")), p);
+      await batch.commit();
+    });
+
+  return (
+    <section className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="mr-auto font-bold">반복 패턴 (예상 일정)</h2>
+        <Button variant="outline" size="sm" onClick={addDefaults}>
+          <ListPlus /> 기본 패턴 채우기
+        </Button>
+        <Button size="sm" onClick={() => setAdding(true)}>
+          <Plus /> 패턴 추가
+        </Button>
+      </div>
+      <p className="text-xs text-muted">
+        정기 세일 주기를 넣어 두면 앞으로 4개월치 &lsquo;예상&rsquo; 일정을 미리 만들고, 공식 발표나 보도가 잡히면 확정으로 바꿔요. 작년에 확정된 일정도 자동으로 1년 뒤 예상 일정이 돼요.
+      </p>
+      {msg && <p className="rounded-lg bg-surface-2 px-3 py-2 text-sm">{msg}</p>}
+      {adding && (
+        <PatternForm
+          brands={brands.map((b) => ({ id: b.id, name: b.name }))}
+          onCancel={() => setAdding(false)}
+          onSave={(p) =>
+            run("패턴 추가", async () => {
+              await addDoc(collection(db, "patterns"), p);
+              setAdding(false);
+            })
+          }
+        />
+      )}
+      <ul className="divide-y overflow-hidden rounded-xl border bg-surface">
+        {items?.map((p) => (
+          <li key={p.id} className={cn("flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm", !p.enabled && "opacity-60")}>
+            <input
+              type="checkbox"
+              className="size-4 accent-[var(--accent)]"
+              checked={p.enabled}
+              aria-label="사용"
+              onChange={(e) => run(e.target.checked ? "패턴 켬" : "패턴 끔", () => updateDoc(doc(db, "patterns", p.id), { enabled: e.target.checked }))}
+            />
+            <b>{byId[p.brandId]?.name ?? p.brandId}</b>
+            <span>{p.title}</span>
+            <span className="text-xs text-muted">
+              {p.months.join("·")}월 {p.startDay}일부터 {p.days}일간
+            </span>
+            <a href={p.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-accent hover:underline">
+              근거
+            </a>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="ml-auto"
+              aria-label="삭제"
+              onClick={() => confirm("이 패턴을 삭제할까요? (이미 만든 예상 일정은 남아요)") && run("패턴 삭제", () => deleteDoc(doc(db, "patterns", p.id)))}
+            >
+              <Trash2 />
+            </Button>
+          </li>
+        ))}
+        {items?.length === 0 && <li className="p-6 text-center text-sm text-muted">패턴이 없어요.</li>}
+      </ul>
+    </section>
+  );
+}
+
+function PatternForm({ brands, onSave, onCancel }: { brands: { id: string; name: string }[]; onSave: (p: Omit<Pattern, "id">) => void; onCancel: () => void }) {
+  const [brandId, setBrandId] = useState("");
+  const [title, setTitle] = useState("");
+  const [months, setMonths] = useState<number[]>([]);
+  const [startDay, setStartDay] = useState(1);
+  const [days, setDays] = useState(7);
+  const [sourceUrl, setSourceUrl] = useState("");
+  const [error, setError] = useState("");
 
   return (
     <form
       className="flex flex-col gap-3 rounded-xl border bg-surface p-4"
       onSubmit={(e) => {
         e.preventDefault();
+        if (!brandId || !title.trim()) return setError("브랜드와 행사명을 넣어 주세요.");
+        if (!months.length) return setError("열리는 달을 하나 이상 골라 주세요.");
+        if (startDay < 1 || startDay > 31 || days < 1 || days > 60) return setError("시작일은 1~31, 기간은 1~60일로 넣어 주세요.");
         try {
-          if (!brandId) throw new Error("브랜드를 골라 주세요.");
-          const u = new URL(url.trim());
-          if (!/^https?:$/.test(u.protocol)) throw new Error();
-        } catch (err) {
-          return setError(err instanceof Error && err.message ? err.message : "http(s) 주소를 넣어 주세요.");
+          if (!/^https?:$/.test(new URL(sourceUrl).protocol)) throw new Error();
+        } catch {
+          return setError("근거 링크(기사, 공식 공지)를 넣어 주세요. 근거 없는 예상은 만들지 않아요.");
         }
-        onSave({ brandId, url: url.trim(), official, enabled: initial?.enabled ?? true, ...(selector.trim() ? { selector: selector.trim() } : {}) });
+        onSave({ brandId, title: title.trim(), months: [...months].sort((a, b) => a - b), startDay, days, enabled: true, sourceUrl });
       }}
     >
-      <b>{initial ? "감시 페이지 수정" : "감시 페이지 추가"}</b>
-      <div className="grid gap-2 sm:grid-cols-[10rem_1fr]">
+      <div className="grid gap-2 sm:grid-cols-2">
         <select className={input} value={brandId} onChange={(e) => setBrandId(e.target.value)} aria-label="브랜드">
           <option value="">브랜드 선택</option>
           {brands.map((b) => (
@@ -179,13 +354,28 @@ function SourceForm({
             </option>
           ))}
         </select>
-        <input className={input} value={url} onChange={(e) => setUrl(e.target.value)} placeholder="이벤트·공지 목록 페이지 https://" aria-label="페이지 주소" />
+        <input className={input} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="행사명 (예: 올영세일)" aria-label="행사명" />
       </div>
-      <input className={input} value={selector} onChange={(e) => setSelector(e.target.value)} placeholder="감시할 영역 CSS 선택자 (선택, 예: .event-list)" aria-label="CSS 선택자" />
-      <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" className="size-4 accent-[var(--accent)]" checked={official} onChange={(e) => setOfficial(e.target.checked)} />
-        공식 출처 (여기서 찾은 세일은 자동으로 달력에 등록)
-      </label>
+      <div role="group" aria-label="열리는 달" className="flex flex-wrap gap-1">
+        {MONTHS.map((m) => (
+          <button
+            key={m}
+            type="button"
+            aria-pressed={months.includes(m)}
+            onClick={() => setMonths((x) => (x.includes(m) ? x.filter((y) => y !== m) : [...x, m]))}
+            className={cn("w-11 rounded-md border py-1 text-xs", months.includes(m) ? "border-accent bg-accent/10 font-semibold" : "text-muted")}
+          >
+            {m}월
+          </button>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <input type="number" min={1} max={31} className={cn(input, "w-20")} value={startDay} onChange={(e) => setStartDay(+e.target.value)} aria-label="시작일" />
+        일부터
+        <input type="number" min={1} max={60} className={cn(input, "w-20")} value={days} onChange={(e) => setDays(+e.target.value)} aria-label="기간" />
+        일간
+      </div>
+      <input className={input} value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} placeholder="근거 링크 https:// (기사, 공식 공지)" aria-label="근거 링크" />
       {error && <p className="text-sm text-rose-500">{error}</p>}
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" onClick={onCancel}>
