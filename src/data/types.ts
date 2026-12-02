@@ -96,8 +96,13 @@ export interface Pattern {
   title: string;
   /** 열리는 달 (1~12) */
   months: number[];
-  /** 시작일 (매월 며칠) */
+  /** 시작일 (매월 며칠). weekday가 있으면 이 날짜에 가장 가까운 그 요일 */
   startDay: number;
+  /**
+   * 시작 요일 (0=일 ~ 6=토). 날짜가 아니라 요일에 맞춰 여는 행사용.
+   * 예: 무진장은 해마다 날짜는 달라도 일요일에 시작 → startDay 20, weekday 0
+   */
+  weekday?: number;
   /** 진행 일수 */
   days: number;
   enabled: boolean;

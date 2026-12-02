@@ -11,6 +11,14 @@ function covered(brandId: string, start: string, end: string, events: Pick<SaleE
   );
 }
 
+/** 기준일에 가장 가까운 해당 요일 (앞뒤 3일 이내) */
+export function nearestWeekday(date: string, weekday: number): string {
+  const dow = new Date(`${date}T00:00:00Z`).getUTCDay();
+  let diff = (weekday - dow + 7) % 7; // 0~6일 뒤
+  if (diff > 3) diff -= 7; // 3일 넘게 뒤면 앞쪽 요일로
+  return addDays(date, diff);
+}
+
 function addYears(d: string, n: number): string {
   const [y, m, day] = d.split("-").map(Number);
   // 2/29 → 다음 해 2/28
@@ -43,7 +51,8 @@ export function predictEvents(patterns: Pattern[], events: SaleEvent[], today: s
       const m = (m0 % 12) + 1;
       if (!p.months.includes(m)) continue;
       const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
-      const start = `${y}-${String(m).padStart(2, "0")}-${String(Math.min(p.startDay, lastDay)).padStart(2, "0")}`;
+      let start = `${y}-${String(m).padStart(2, "0")}-${String(Math.min(p.startDay, lastDay)).padStart(2, "0")}`;
+      if (p.weekday !== undefined) start = nearestWeekday(start, p.weekday);
       add({
         brandId: p.brandId,
         title: p.title,
@@ -61,12 +70,15 @@ export function predictEvents(patterns: Pattern[], events: SaleEvent[], today: s
   // 작년 실제 일정 → 올해 예상 (예시 데이터와 예상 일정은 근거로 쓰지 않음)
   const lastYear = events.filter((e) => e.status === "confirmed" && !e.sample && e.origin !== "pattern" && !e.hidden);
   for (const e of lastYear) {
-    const start = addYears(e.start, 1);
+    // 1년 뒤 같은 날짜 대신 같은 요일 (예: 일요일 시작 행사는 내년에도 일요일)
+    const dow = new Date(`${e.start}T00:00:00Z`).getUTCDay();
+    const start = nearestWeekday(addYears(e.start, 1), dow);
+    const len = diffDays(e.start, e.end);
     add({
       brandId: e.brandId,
       title: e.title,
       start,
-      end: addYears(e.end, 1),
+      end: addDays(start, len),
       status: "expected",
       origin: "pattern",
       summary: `작년 일정(${e.start.slice(5).replace("-", ".")}~${e.end.slice(5).replace("-", ".")})을 기준으로 예상한 날짜예요.`,

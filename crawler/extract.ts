@@ -123,6 +123,8 @@ export interface ExtractOptions {
   refDate?: string;
 }
 
+const TIME_OF_DAY = /(?:오전|오후|밤|낮|저녁|새벽|자정|정오)?\s*\d{1,2}\s*시(?:\s*\d{1,2}\s*분)?|\d{1,2}:\d{2}|자정|정오/g;
+
 /** 기사에서 과거 행사를 말하는 문장 ("지난해 행사는 6월 1~7일이었다") */
 const PAST_REF = /(지난\s*해|작년|전년|지난\s*\d{1,2}\s*월|지난\s*(?:번|달|시즌|회차)|올해\s*상반기|last\s+year)/i;
 /** 기사 날짜보다 이만큼 뒤의 기간은 쓰지 않는다 (몇 달 전에 미리 발표하는 경우는 드묾) */
@@ -132,7 +134,8 @@ export function extractEvents(text: string, today: string, opts: ExtractOptions 
   const base = opts.refDate ?? today;
   const lines = text
     .split(/\n+/)
-    .map((l) => l.replace(/\s+/g, " ").trim())
+    // 보도자료 표현 "15일 오후 7시부터 25일 밤 11시 59분까지"에서 시각은 지운다
+    .map((l) => l.replace(TIME_OF_DAY, " ").replace(/\s+/g, " ").trim())
     .filter(Boolean);
   const out: Extracted[] = [];
   const seen = new Set<string>();

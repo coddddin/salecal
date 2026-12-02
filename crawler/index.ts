@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { todayKST } from "../src/lib/dates";
 import { httpFetcher } from "./fetch";
 import { FirestoreStore, firestoreFromEnv } from "./firestore-store";
-import { combineNews, googleNews, naverNews, type NewsSearch } from "./news";
+import { bingNews, combineNews, googleNews, naverNews, type NewsSearch } from "./news";
 import { runCrawl } from "./pipeline";
 
 /** GitHub Actions에서 실행: pnpm crawl [--force] */
@@ -10,8 +10,8 @@ async function main() {
   const db = firestoreFromEnv();
   const store = new FirestoreStore(db);
 
-  // 네이버 검색 API 키가 있으면 함께 사용 (요약문이 있어 날짜를 더 잘 찾음)
-  const newsSources: NewsSearch[] = [googleNews];
+  // Google(제목) + Bing(원문 링크·요약, 키 불필요). 네이버 구 API 키가 있으면 함께 사용
+  const newsSources: NewsSearch[] = [googleNews, bingNews];
   const { NAVER_CLIENT_ID, NAVER_CLIENT_SECRET } = process.env;
   if (NAVER_CLIENT_ID && NAVER_CLIENT_SECRET) newsSources.push(naverNews(NAVER_CLIENT_ID, NAVER_CLIENT_SECRET));
 

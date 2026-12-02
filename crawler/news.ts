@@ -54,6 +54,49 @@ export const googleNews: NewsSearch = {
   },
 };
 
+/** Bing 링크(apiclick.aspx?...&url=원문)에서 원문 주소 꺼내기 */
+export function bingOriginalUrl(link: string): string {
+  try {
+    const u = new URL(link);
+    const real = u.searchParams.get("url");
+    if (real && /^https?:\/\//i.test(real)) return real;
+  } catch {}
+  return link;
+}
+
+/** Bing 뉴스 RSS. 키가 필요 없고, 원문 기사 링크와 요약문을 준다. */
+export function parseBingNewsRss(xml: string): NewsItem[] {
+  const $ = cheerio.load(xml, { xml: true });
+  return $("item")
+    .toArray()
+    .map((el) => {
+      const it = $(el);
+      const link = bingOriginalUrl(it.find("link").text().trim());
+      let publisher = "";
+      try {
+        publisher = new URL(link).hostname.replace(/^www\./, "");
+      } catch {}
+      const pub = new Date(it.find("pubDate").text());
+      return {
+        title: stripTags(it.find("title").text()),
+        description: stripTags(it.find("description").text()),
+        link,
+        publisher,
+        date: isNaN(+pub) ? "" : kstDate(pub),
+      };
+    })
+    .filter((x) => x.title && x.date && x.publisher && !x.publisher.endsWith("bing.com"));
+}
+
+export const bingNews: NewsSearch = {
+  async search(query) {
+    const url = `https://www.bing.com/news/search?q=${encodeURIComponent(query)}&format=rss&setlang=ko-KR&cc=KR`;
+    const res = await fetch(url, { headers: { "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(20_000) });
+    if (!res.ok) throw new Error(`Bing 뉴스 HTTP ${res.status}`);
+    return parseBingNewsRss(await res.text());
+  },
+};
+
 interface NaverItem {
   title: string;
   originallink: string;
@@ -62,7 +105,10 @@ interface NaverItem {
   pubDate: string;
 }
 
-/** 네이버 뉴스 검색 API (무료, 하루 25,000회). 요약문이 있어 날짜를 더 잘 찾는다. */
+/**
+ * 네이버 뉴스 검색 API (구 개발자센터 키가 있는 경우만).
+ * 2026년부터 신규 신청은 NAVER API HUB(네이버 클라우드)로 옮겨져 기본으로는 쓰지 않는다.
+ */
 export function naverNews(clientId: string, clientSecret: string): NewsSearch {
   return {
     async search(query) {

@@ -6,9 +6,9 @@ import { extractEvents } from "../extract";
 import { parseRobots, pathAllowed, type Fetcher } from "../fetch";
 import { htmlToText } from "../html";
 import { assertPublicUrl, isPublicIp } from "../net-guard";
-import { parseGoogleNewsRss, type NewsItem, type NewsSearch } from "../news";
-import { predictEvents } from "../patterns";
-import { runCrawl } from "../pipeline";
+import { parseBingNewsRss, parseGoogleNewsRss, type NewsItem, type NewsSearch } from "../news";
+import { nearestWeekday, predictEvents } from "../patterns";
+import { clusterRanges, runCrawl } from "../pipeline";
 import { MemoryStore } from "../store";
 
 const T = "2026-11-20";
@@ -189,8 +189,8 @@ test("뉴스: 1곳만 보도 → 승인 대기, 날짜가 엇갈리면 → 승�
     news: news([
       { title: "올영세일 내달 1~7일", publisher: "a.com" },
       { title: "올영세일 내달 1~7일", publisher: "b.com" },
-      { title: "올영세일 내달 2~8일", publisher: "c.com" },
-      { title: "올영세일 내달 2~8일", publisher: "d.com" },
+      { title: "올영세일 내달 10~16일", publisher: "c.com" }, // 2일 넘게 다르면 다른 보도로 봄
+      { title: "올영세일 내달 10~16일", publisher: "d.com" },
     ]),
   }, { today: "2026-11-26", now: "t" });
   assert.equal(split.data.events.length, 0);
@@ -222,7 +222,8 @@ test("예상 일정: 반복 패턴 + 작년 일정, 이미 있으면 만들지 �
 
   const lastYear = ev({ id: "ly", brandId: "musinsa", title: "무진장 겨울", start: "2026-01-05", end: "2026-01-11", status: "confirmed" });
   const fromHistory = predictEvents([], [lastYear], "2026-12-02", "t");
-  assert.deepEqual(fromHistory.map((e) => [e.title, e.start, e.status, e.origin]), [["무진장 겨울", "2027-01-05", "expected", "pattern"]]);
+  // 2026-01-05는 월요일 → 1년 뒤도 월요일(2027-01-04)로 맞춤
+  assert.deepEqual(fromHistory.map((e) => [e.title, e.start, e.end, e.status, e.origin]), [["무진장 겨울", "2027-01-04", "2027-01-10", "expected", "pattern"]]);
   // 예시 데이터는 근거로 쓰지 않음
   assert.equal(predictEvents([], [{ ...lastYear, sample: true }], "2026-12-02", "t").length, 0);
 });
@@ -315,4 +316,61 @@ test("기사: 과거 행사 문장과 너무 먼 미래 날짜는 무시", () =>
   assert.deepEqual(r("무진장은 12월 10일부터 21일까지 진행된다"), [["2026-12-10", "2026-12-21"]]);
   // 공지 페이지(기사 날짜 없음)에는 적용하지 않음
   assert.equal(extractEvents("Summer Sale | June 24 - July 8, 2027", "2026-12-03").length, 1);
+});
+
+test("보도자료: 날짜 사이의 시각 표현은 무시", () => {
+  const r = (t: string, ref?: string) => extractEvents(t, "2026-06-01", ref ? { refDate: ref } : {}).map((x) => [x.start, x.end]);
+  assert.deepEqual(r("무진장 여름 블랙프라이데이를 6월 14일 오후 7시부터 6월 24일 밤 11시 59분까지 진행한다"), [["2026-06-14", "2026-06-24"]]);
+  assert.deepEqual(r("무진장은 15일 오후 7시부터 25일 자정까지 열린다", "2026-06-12"), [["2026-06-15", "2026-06-25"]]);
+  assert.deepEqual(r("겨울 이구위크 11월 9일(월) 19:00 ~ 11월 19일(목) 23:59"), [["2026-11-09", "2026-11-19"]]);
+});
+
+test("요일 기준 패턴: 기준일에 가장 가까운 그 요일", () => {
+  assert.equal(nearestWeekday("2027-06-14", 0), "2027-06-13"); // 2027-06-14 월 → 가까운 일요일 6/13
+  assert.equal(nearestWeekday("2027-11-20", 0), "2027-11-21"); // 토 → 다음날 일요일
+  assert.equal(nearestWeekday("2027-11-21", 0), "2027-11-21");
+  const p: Pattern = { id: "m", brandId: "musinsa", title: "무진장 여름", months: [6], startDay: 14, weekday: 0, days: 11, enabled: true, sourceUrl: "https://x" };
+  const out = predictEvents([p], [], "2027-03-01", "t");
+  assert.deepEqual(out.map((e) => [e.start, e.end]), [["2027-06-13", "2027-06-23"]]);
+});
+
+test("근사 합의: 하루이틀 다른 보도는 한 행사로 묶고, 가장 많이 나온 날짜를 대표로", () => {
+  const g = (start: string, end: string, pubs: string[]) => ({ start, end, publishers: new Set(pubs), first: null });
+  const out = clusterRanges([g("2026-11-29", "2026-12-07", ["a"]), g("2026-11-30", "2026-12-06", ["b", "c"]), g("2027-03-01", "2027-03-07", ["d"])]);
+  assert.deepEqual(out.map((x) => [x.start, x.end, [...x.publishers].sort().join("")]), [
+    ["2026-11-30", "2026-12-06", "abc"],
+    ["2027-03-01", "2027-03-07", "d"],
+  ]);
+});
+
+test("뉴스: 날짜가 하루 다른 두 언론사 → 묶어서 자동 등록", async () => {
+  const store = emptyStore();
+  const s = await runCrawl(store, {
+    fetcher: okFetcher,
+    news: news([
+      { title: "올영세일 내달 1~7일", publisher: "a.com" },
+      { title: "올영세일 11월 30일부터 12월 6일까지", publisher: "b.com" },
+    ]),
+  }, { today: "2026-11-26", now: "t" });
+  assert.equal(s.created.length, 1);
+});
+
+test("Bing 뉴스 RSS: 원문 링크 복원, 요약문, 언론사 도메인", () => {
+  const xml = `<rss xmlns:News="https://www.bing.com/news/search?q=x&amp;format=rss"><channel><item>
+    <title>무신사, 무진장 개최</title>
+    <link>http://www.bing.com/news/apiclick.aspx?ref=FexRss&amp;aid=&amp;url=https%3a%2f%2fwww.hankyung.com%2farticle%2f202606120001&amp;c=1</link>
+    <description>무신사는 14일 오후 7시부터 24일까지 무진장을 연다고 밝혔다.</description>
+    <pubDate>Fri, 12 Jun 2026 01:00:00 GMT</pubDate><News:Source>한국경제</News:Source></item></channel></rss>`;
+  assert.deepEqual(parseBingNewsRss(xml), [
+    {
+      title: "무신사, 무진장 개최",
+      description: "무신사는 14일 오후 7시부터 24일까지 무진장을 연다고 밝혔다.",
+      link: "https://www.hankyung.com/article/202606120001",
+      publisher: "hankyung.com",
+      date: "2026-06-12",
+    },
+  ]);
+  // 요약문만으로도 기간을 읽을 수 있음 (시각 표현 무시, 기사 날짜 기준)
+  const [x] = extractEvents(parseBingNewsRss(xml)[0].description, "2026-06-12", { refDate: "2026-06-12" });
+  assert.deepEqual([x.start, x.end], ["2026-06-14", "2026-06-24"]);
 });

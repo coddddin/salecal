@@ -33,6 +33,38 @@ export interface Deps {
   news: NewsSearch;
 }
 
+/** 이 일 수 이내로 시작·종료일이 다른 보도는 같은 행사로 본다 (예: 11/29~12/7 와 11/30~12/6) */
+export const NEAR_RANGE_DAYS = 2;
+
+interface RangeGroup<T> {
+  start: string;
+  end: string;
+  publishers: Set<string>;
+  first: T;
+}
+
+/**
+ * 근사 합의: 날짜가 조금씩 다른 보도를 하나로 묶고, 묶음 안에서 가장 많이 보도된 정확한 기간을 대표로 쓴다.
+ * 언론사 수가 많은 묶음부터 정렬.
+ */
+export function clusterRanges<T>(groups: RangeGroup<T>[]): RangeGroup<T>[] {
+  const sorted = [...groups].sort((a, b) => b.publishers.size - a.publishers.size || a.start.localeCompare(b.start));
+  const clusters: { members: RangeGroup<T>[] }[] = [];
+  for (const g of sorted) {
+    const near = (x: RangeGroup<T>) => Math.abs(diffDays(x.start, g.start)) <= NEAR_RANGE_DAYS && Math.abs(diffDays(x.end, g.end)) <= NEAR_RANGE_DAYS;
+    const c = clusters.find((c) => near(c.members[0]));
+    if (c) c.members.push(g);
+    else clusters.push({ members: [g] });
+  }
+  return clusters
+    .map(({ members }) => {
+      const rep = members[0]; // 가장 많이 보도된 정확한 기간
+      const publishers = new Set(members.flatMap((m) => [...m.publishers]));
+      return { start: rep.start, end: rep.end, publishers, first: rep.first };
+    })
+    .sort((a, b) => b.publishers.size - a.publishers.size || a.start.localeCompare(b.start));
+}
+
 /** Google 뉴스 링크는 실제 기사로 바로 열리지 않아 본문을 읽을 수 없다 (네이버 결과는 원문 링크) */
 const canOpenArticle = (link: string) => {
   try {
@@ -257,7 +289,7 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
           groups.set(key, g);
         }
       }
-      const ranked = [...groups.values()].sort((a, b) => b.publishers.size - a.publishers.size || a.start.localeCompare(b.start));
+      const ranked = clusterRanges([...groups.values()]);
       const kinds: Decision["kind"][] = [];
       for (const [i, g] of ranked.entries()) {
         const n = g.publishers.size;
