@@ -17,6 +17,15 @@ export interface Store {
   voteCounts(): Promise<Record<string, number>>;
   allSiteRequests(): Promise<SiteRequest[]>;
   patterns(): Promise<Pattern[]>;
+  /** 꺼진 것까지 전부 (기본값 동기화용) */
+  allSources(): Promise<Source[]>;
+  allPatterns(): Promise<Pattern[]>;
+  addSource(s: Omit<Source, "id">): Promise<void>;
+  deleteSource(id: string): Promise<void>;
+  addPattern(p: Omit<Pattern, "id">): Promise<void>;
+  /** 이미 적용한 기본값 키 목록 (meta/defaults) */
+  appliedDefaults(): Promise<string[]>;
+  setAppliedDefaults(keys: string[]): Promise<void>;
 }
 
 export class MemoryStore implements Store {
@@ -29,10 +38,32 @@ export class MemoryStore implements Store {
       reports: Record<string, number>;
       votes?: Record<string, number>;
       patterns?: Pattern[];
+      applied?: string[];
     },
   ) {}
   async sources() {
+    return this.data.sources.filter((s) => s.enabled);
+  }
+  async allSources() {
     return this.data.sources;
+  }
+  async allPatterns() {
+    return (this.data.patterns ??= []);
+  }
+  async addSource(s: Omit<Source, "id">) {
+    this.data.sources.push({ ...s, id: `src-${this.data.sources.length + 1}` });
+  }
+  async deleteSource(id: string) {
+    this.data.sources = this.data.sources.filter((s) => s.id !== id);
+  }
+  async addPattern(p: Omit<Pattern, "id">) {
+    (this.data.patterns ??= []).push({ ...p, id: `pat-${this.data.patterns.length + 1}` });
+  }
+  async appliedDefaults() {
+    return this.data.applied ?? [];
+  }
+  async setAppliedDefaults(keys: string[]) {
+    this.data.applied = keys;
   }
   async updateSource(id: string, patch: Partial<Source>) {
     Object.assign(this.data.sources.find((s) => s.id === id)!, patch);
@@ -69,6 +100,6 @@ export class MemoryStore implements Store {
     return this.data.siteRequests;
   }
   async patterns() {
-    return this.data.patterns ?? [];
+    return (this.data.patterns ?? []).filter((p) => p.enabled);
   }
 }

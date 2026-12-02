@@ -76,4 +76,26 @@ export class FirestoreStore implements Store {
     const snap = await this.db.collection("patterns").where("enabled", "==", true).get();
     return snap.docs.map((d) => withId<Pattern>(d));
   }
+  async allSources() {
+    return (await this.db.collection("sources").get()).docs.map((d) => withId<Source>(d));
+  }
+  async allPatterns() {
+    return (await this.db.collection("patterns").get()).docs.map((d) => withId<Pattern>(d));
+  }
+  async addSource(s: Omit<Source, "id">) {
+    await this.db.collection("sources").add(s);
+  }
+  async deleteSource(id: string) {
+    await this.db.collection("sources").doc(id).delete();
+  }
+  async addPattern(p: Omit<Pattern, "id">) {
+    await this.db.collection("patterns").add(p);
+  }
+  async appliedDefaults() {
+    const d = await this.db.collection("meta").doc("defaults").get();
+    return (d.data()?.applied as string[] | undefined) ?? [];
+  }
+  async setAppliedDefaults(keys: string[]) {
+    await this.db.collection("meta").doc("defaults").set({ applied: keys });
+  }
 }

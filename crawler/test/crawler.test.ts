@@ -451,3 +451,26 @@ test("백테스트: 기본 패턴이 2024~2026년 실제 일정을 ±7일 안으
   console.log(`백테스트 ${actual.length}건, 평균 오차 ${(offs.reduce((a, b) => a + b, 0) / offs.length).toFixed(1)}일, 최대 ${Math.max(...offs)}일`);
   assert.deepEqual(errors, []);
 });
+
+test("기본값 동기화: 없는 것만 추가, 옛 항목 1회 삭제, 관리자가 지운 건 다시 안 만듦", async () => {
+  const { syncDefaults, sourceKey } = await import("../defaults");
+  const { DEFAULT_SOURCES, DEFAULT_PATTERNS } = await import("../../src/data/sources");
+  const store = new MemoryStore({
+    sources: [
+      { id: "old", brandId: "11st", kind: "news", url: "https://www.11st.co.kr", query: "십일절", official: false, enabled: true },
+      { id: "steam", ...DEFAULT_SOURCES[0] },
+    ],
+    events: [], candidates: [], siteRequests: [], reports: {},
+  });
+  const r1 = await syncDefaults(store);
+  assert.deepEqual(r1.removed, ["source:news|11st|십일절"]);
+  assert.equal(store.data.sources.length, DEFAULT_SOURCES.length); // Steam은 이미 있어 중복 없음
+  assert.equal(store.data.patterns!.length, DEFAULT_PATTERNS.length);
+
+  // 관리자가 하나 지운 뒤 다시 동기화해도 되살아나지 않음
+  const victim = store.data.sources.find((s) => s.kind === "news")!;
+  await store.deleteSource(victim.id);
+  const r2 = await syncDefaults(store);
+  assert.deepEqual(r2, { added: [], removed: [] });
+  assert.ok(!store.data.sources.some((s) => sourceKey(s) === sourceKey(victim)));
+});

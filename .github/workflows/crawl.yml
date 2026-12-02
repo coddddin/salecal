@@ -4,6 +4,14 @@ on:
   schedule:
     # 매일 09:00, 18:00 (한국 시간) = 00:00, 09:00 UTC. GitHub 사정으로 몇 분 늦을 수 있음
     - cron: "7 0,9 * * *"
+  # 수집기·기본 목록이 바뀐 코드가 올라오면 바로 한 번 실행 (결과는 crawler/runs/last-run.json)
+  push:
+    branches: [main]
+    paths:
+      - "crawler/**"
+      - "!crawler/runs/**"
+      - "src/data/**"
+      - ".github/workflows/crawl.yml"
   workflow_dispatch:
     inputs:
       force:
@@ -42,12 +50,17 @@ jobs:
           # 선택: 네이버 검색 API (없으면 Google 뉴스만 사용)
           NAVER_CLIENT_ID: ${{ secrets.NAVER_CLIENT_ID }}
           NAVER_CLIENT_SECRET: ${{ secrets.NAVER_CLIENT_SECRET }}
-        run: pnpm crawl ${{ inputs.force && '--force' || '' }}
-      - name: 실행 기록 커밋 (주 1회, 60일 비활성 시 예약 중지 방지)
+        # 수동 실행(force 선택) 또는 코드가 바뀐 push 때는 전부 다시 추출
+        run: pnpm crawl ${{ (inputs.force || github.event_name == 'push') && '--force' || '' }}
+      # 예약 실행은 주 1회만 커밋(60일 비활성 시 예약 중지 방지), push·수동 실행은 결과 확인용으로 매번 커밋
+      - name: 실행 기록 커밋
         if: always()
         run: |
-          last=$(git log -1 --format=%ct -- crawler/runs/last-run.json || echo 0)
-          if [ $(( $(date +%s) - ${last:-0} )) -lt 604800 ]; then echo "최근 7일 안에 기록함, 건너뜀"; exit 0; fi
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            last=$(git log -1 --format=%ct -- crawler/runs/last-run.json || echo 0)
+            if [ $(( $(date +%s) - ${last:-0} )) -lt 604800 ]; then echo "최근 7일 안에 기록함, 건너뜀"; exit 0; fi
+          fi
+          git pull --rebase --autostash origin main || true
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add crawler/runs/last-run.json || true
