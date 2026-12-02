@@ -89,7 +89,13 @@ export function countLinks(html: string): number {
   return cheerio.load(html)("a[href]").length;
 }
 
-/** 목록 페이지에서 글자(또는 주소)에 검색어가 들어간 같은 사이트 링크. 위에서부터 limit개 */
+/** 뉴스룸 카드에서 링크 밖에 있는 제목까지 보려고 읽는 글자 수 */
+const CARD_TEXT_MAX = 300;
+
+/**
+ * 목록 페이지에서 검색어가 들어간 같은 사이트 링크. 위에서부터 limit개.
+ * 링크 글자 · title 속성 · 가장 가까운 li/article/카드 안의 글자(최대 300자) 중 하나에 있으면 일치.
+ */
 export function findLinksByText(html: string, baseUrl: string, query: string, limit = 8): string[] {
   const $ = cheerio.load(html);
   const base = new URL(baseUrl);
@@ -97,8 +103,11 @@ export function findLinksByText(html: string, baseUrl: string, query: string, li
   const out = new Set<string>();
   $("a[href]").each((_, a) => {
     if (out.size >= limit) return;
-    const label = $(a).text().replace(/\s+/g, "").toLowerCase();
-    if (!label.includes(q)) return;
+    const squash = (t: string) => t.replace(/\s+/g, "").toLowerCase();
+    const $a = $(a);
+    const card = $a.closest("li, article, [class*=card], [class*=item]");
+    const hay = [$a.text(), $a.attr("title") ?? "", card.length ? card.text().replace(/\s+/g, " ").trim().slice(0, CARD_TEXT_MAX) : ""];
+    if (!hay.some((t) => squash(t).includes(q))) return;
     try {
       const u = new URL($(a).attr("href") ?? "", base);
       if (u.host !== base.host || !/^https?:$/.test(u.protocol)) return;

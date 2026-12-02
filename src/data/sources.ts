@@ -12,6 +12,15 @@ const news = (brandId: string, url: string, query: string): NewSource => ({
   enabled: true,
 });
 
+/**
+ * 뉴스룸 목록 주소. 첫 화면은 최근 글만 보여 줘서 옛 보도자료를 못 찾았다(목록 링크 N개 중 글 0개).
+ * 확인은 다음 수집 실행의 lastResult("목록 링크 N개 중 … 글 M개")로 한다 (샌드박스에서는 사이트를 못 열어 봄).
+ * - 쿠팡: 워드프레스 뉴스룸이라 `?s=검색어` 검색 결과를 읽는다 ({q}는 검색어로 바뀜)
+ * - 무신사·29CM: 글 주소가 /newsroom-menu/… 꼴이라 목록을 /newsroom-menu로 본다 (추정)
+ */
+export const COUPANG_NEWSROOM_URL = "https://news.coupang.com/?s={q}";
+export const MUSINSA_NEWSROOM_URL = "https://newsroom.musinsa.com/newsroom-menu";
+
 /** 공식 뉴스룸: 목록에서 검색어가 들어간 보도자료를 열어 본문의 기간을 읽는다 */
 const newsroom = (brandId: string, url: string, query: string): NewSource => ({
   brandId,
@@ -33,10 +42,10 @@ const newsroom = (brandId: string, url: string, query: string): NewSource => ({
  */
 export const DEFAULT_SOURCES: NewSource[] = [
   { brandId: "steam", url: "https://partner.steamgames.com/doc/marketing/upcoming_events?l=english", official: true, enabled: true },
-  newsroom("musinsa", "https://newsroom.musinsa.com/", "무진장"),
-  newsroom("29cm", "https://newsroom.musinsa.com/", "이구위크"),
-  newsroom("coupang", "https://news.coupang.com/", "쿠가세"),
-  newsroom("coupang", "https://news.coupang.com/", "쿠패세"),
+  newsroom("musinsa", MUSINSA_NEWSROOM_URL, "무진장"),
+  newsroom("29cm", MUSINSA_NEWSROOM_URL, "이구위크"),
+  newsroom("coupang", COUPANG_NEWSROOM_URL, "쿠가세"),
+  newsroom("coupang", COUPANG_NEWSROOM_URL, "쿠패세"),
   news("oliveyoung", "https://www.oliveyoung.co.kr", "올영세일"),
   news("musinsa", "https://www.musinsa.com", "무진장"),
   news("29cm", "https://www.29cm.co.kr", "이구위크"),

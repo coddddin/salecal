@@ -1,4 +1,4 @@
-import { DEFAULT_PATTERNS, DEFAULT_SOURCES } from "../src/data/sources";
+import { COUPANG_NEWSROOM_URL, DEFAULT_PATTERNS, DEFAULT_SOURCES, MUSINSA_NEWSROOM_URL } from "../src/data/sources";
 import type { Pattern, Source } from "../src/data/types";
 import type { Store } from "./store";
 
@@ -11,6 +11,18 @@ export const OBSOLETE_SOURCE_KEYS = [
   "source:page|coupang|https://www.coupang.com", // 봇 차단(403)
   "source:page|ohou|https://ohou.se", // 홈페이지 전체 감시는 잡음이 많음 → 뉴스 검색
   "source:page|kurly|https://www.kurly.com",
+];
+
+/**
+ * 이미 적용된 기본 감시 대상의 필드를 한 번 바꾼다 (id마다 1회, `patch:<id>`로 기록).
+ * key는 sourceKey 값 (follow/news/rss는 query 기준이라 url을 바꿔도 키는 그대로).
+ * 적용 뒤 관리자가 고친 값은 다시 덮어쓰지 않는다. DEFAULT_SOURCES에는 같은 값이 이미 들어 있다.
+ */
+export const DEFAULT_PATCHES: { id: string; key: string; set: Partial<Source> }[] = [
+  { id: "newsroom-url-2026-12-coupang-쿠가세", key: "source:page|coupang|쿠가세", set: { url: COUPANG_NEWSROOM_URL } },
+  { id: "newsroom-url-2026-12-coupang-쿠패세", key: "source:page|coupang|쿠패세", set: { url: COUPANG_NEWSROOM_URL } },
+  { id: "newsroom-url-2026-12-musinsa-무진장", key: "source:page|musinsa|무진장", set: { url: MUSINSA_NEWSROOM_URL } },
+  { id: "newsroom-url-2026-12-29cm-이구위크", key: "source:page|29cm|이구위크", set: { url: MUSINSA_NEWSROOM_URL } },
 ];
 
 /**
@@ -51,6 +63,17 @@ export async function syncDefaults(store: Store): Promise<{ added: string[]; rem
     for (const s of sources.filter((x) => sourceKey(x) === key)) {
       await store.deleteSource(s.id);
       removed.push(key);
+    }
+    applied.add(mark);
+  }
+  // 값 바꾸기 패치 (방금 추가한 기본값도 포함하려고 목록을 다시 읽는다)
+  const current = await store.allSources();
+  for (const patch of DEFAULT_PATCHES) {
+    const mark = `patch:${patch.id}`;
+    if (applied.has(mark)) continue;
+    for (const s of current.filter((x) => sourceKey(x) === patch.key)) {
+      // 주소가 바뀌면 이전 주소의 해시는 의미가 없으니 비운다
+      await store.updateSource(s.id, { ...patch.set, ...(patch.set.url !== undefined && patch.set.url !== s.url ? { lastHash: "" } : {}) });
     }
     applied.add(mark);
   }

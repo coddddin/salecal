@@ -56,6 +56,11 @@ export function basisOf(e: SaleEvent): SaleEvent["basis"] {
 /** 뉴스 합의로 자동 등록된 일정 (스스로 고치거나 숨길 수 있는 대상) */
 export const isNewsBased = (e: SaleEvent) => e.origin === "auto" && basisOf(e) === "news";
 
+/** follow 소스의 목록 주소. url의 {q}는 검색어(encodeURIComponent)로 바꾼다 (예: https://news.coupang.com/?s={q}) */
+export function listUrlOf(src: Pick<Source, "url" | "query" | "follow">): string {
+  return src.follow && src.query ? src.url.split("{q}").join(encodeURIComponent(src.query.trim())) : src.url;
+}
+
 export interface RunSummary {
   at: string;
   sources: { id: string; status: string; found?: number }[];
@@ -279,18 +284,27 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
 
   async function checkPage(src: Source): Promise<{ status: string; found?: number }> {
     try {
-      if (!(await deps.fetcher.allowed(src.url))) {
+      const listUrl = listUrlOf(src);
+      if (!(await deps.fetcher.allowed(listUrl))) {
         await store.updateSource(src.id, { lastCheckedAt: now, lastError: "robots.txt가 수집을 막음" });
         return { status: "robots-blocked" };
       }
-      const html = await deps.fetcher.get(src.url, { render: src.render });
+      let html: string;
+      try {
+        html = await deps.fetcher.get(listUrl, { render: src.render });
+      } catch (err) {
+        if (src.follow && err instanceof Error && err.message === "HTTP 403") {
+          throw new Error("HTTP 403 (봇 차단 가능성: '브라우저로 열기'를 켜 보세요)");
+        }
+        throw err;
+      }
       const text = htmlToText(html, src.selector);
       const hash = sha(text);
       if (!opts.force && hash === src.lastHash) {
         await store.updateSource(src.id, { lastCheckedAt: now, lastError: "" });
         return { status: "unchanged" };
       }
-      const followed = src.follow && src.query ? await followArticles(src, html) : undefined;
+      const followed = src.follow && src.query ? await followArticles(src, html, listUrl) : undefined;
       const found = followed ? followed.found : extractEvents(text, today);
       const kinds: Decision["kind"][] = [];
       let cancelled = 0;
@@ -496,11 +510,11 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
    * 뉴스룸·공지 목록에서 검색어가 들어간 글을 열어 본문의 기간을 찾는다.
    * 글의 발행일을 기준으로 "15일부터 25일까지" 같은 표현도 읽는다.
    */
-  async function followArticles(src: Source, listHtml: string): Promise<{ found: Extracted[]; stats: string }> {
+  async function followArticles(src: Source, listHtml: string, listUrl: string): Promise<{ found: Extracted[]; stats: string }> {
     const query = src.query!;
     const name = src.eventName?.trim() || query;
     const out: Extracted[] = [];
-    const matching = findLinksByText(listHtml, src.url, query, Infinity);
+    const matching = findLinksByText(listHtml, listUrl, query, Infinity);
     let opened = 0;
     let old = 0;
     for (const link of matching.slice(0, FOLLOW_MAX_LINKS)) {
