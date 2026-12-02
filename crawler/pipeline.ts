@@ -17,6 +17,8 @@ export const NEWS_MAX_AGE_DAYS = 30;
 export const NEWS_MIN_PUBLISHERS = 2;
 /** 제목에 날짜가 없을 때 본문을 열어 보는 기사 수 (감시 대상 1개당) */
 export const NEWS_MAX_ARTICLES = 15;
+/** 그중 브라우저로 여는 Google 뉴스 링크 수 (느려서 따로 제한) */
+export const NEWS_MAX_RENDERED = 5;
 /** 뉴스룸 목록에서 열어 보는 글 수 (감시 대상 1개당) */
 export const FOLLOW_MAX_LINKS = 8;
 
@@ -118,15 +120,20 @@ export function clusterRanges<T>(groups: RangeGroup<T>[]): RangeGroup<T>[] {
     .sort((a, b) => b.publishers.size - a.publishers.size || a.start.localeCompare(b.start));
 }
 
-/** Google 뉴스 링크는 실제 기사로 바로 열리지 않아 본문을 읽을 수 없다 (네이버 결과는 원문 링크) */
-const canOpenArticle = (link: string) => {
+/**
+ * 기사 여는 방법: 원문 링크는 그냥 열고, Google 뉴스 링크는 스크립트로 원문에 넘겨주므로 브라우저로 연다.
+ * (Bing이 빈 결과를 주는 실행에도 본문을 읽을 수 있게)
+ */
+export function articleOpenMode(link: string): "plain" | "render" | null {
   try {
     const h = new URL(link).hostname;
-    return !h.endsWith("news.google.com") && !h.endsWith("news.naver.com");
+    if (h === "news.google.com") return "render";
+    if (h.endsWith("news.naver.com")) return null;
+    return "plain";
   } catch {
-    return false;
+    return null;
   }
-};
+}
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex").slice(0, 16);
 const norm = (s: string) => s.replace(/\s+/g, "").toLowerCase();
@@ -362,13 +369,17 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
       const groups = new Map<string, NewsGroup>();
       const ended = new Set<string>();
       let articlesRead = 0;
+      let rendered = 0;
       for (const it of items) {
         let found = extractEvents(`${it.title}\n${it.description}`, today, { refDate: it.date });
-        if (!found.length && articlesRead < NEWS_MAX_ARTICLES && canOpenArticle(it.link)) {
+        const mode = articleOpenMode(it.link);
+        const canOpen = mode === "plain" || (mode === "render" && rendered < NEWS_MAX_RENDERED);
+        if (!found.length && articlesRead < NEWS_MAX_ARTICLES && canOpen) {
           try {
             if (await deps.fetcher.allowed(it.link)) {
               articlesRead++;
-              const body = articleSnippets(await deps.fetcher.get(it.link), query);
+              if (mode === "render") rendered++;
+              const body = articleSnippets(await deps.fetcher.get(it.link, { render: mode === "render" }), query);
               found = extractEvents(body, today, { refDate: it.date });
             }
           } catch {
@@ -393,7 +404,7 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
         (providers ? `(${providers})` : "") +
         (relayed ? ` (중계 사이트 ${relayed}건 제외)` : "") +
         ` → 최근·검색어 일치 ${items.length}건` +
-        (articlesRead ? ` (본문 ${articlesRead}건 열람)` : "") +
+        (articlesRead ? ` (본문 ${articlesRead}건 열람${rendered ? `, 그중 Google 링크 ${rendered}건 브라우저` : ""})` : "") +
         ` → 기간 ${groups.size}개` +
         (ended.size ? ` · 이미 끝난 기간 ${ended.size}개 제외` : "");
       evidence.push({ src, pool: `${src.brandId}|${norm(eventNameOf(src))}`, groups: [...groups.values()], stats, matched: items.length });

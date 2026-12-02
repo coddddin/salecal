@@ -296,7 +296,8 @@ test("뉴스: 제목에 날짜가 없으면 원문 기사 본문에서 검색어
       { title: "무진장 화제", link: "https://news.google.com/rss/articles/x", publisher: "c.com", date: "2026-12-03" }, // 열 수 없는 링크
     ]),
   }, { today: "2026-12-03", now: "t" });
-  assert.deepEqual(opened.sort(), ["https://a.com/1", "https://b.com/2"]);
+  // Google 뉴스 링크도 이제 브라우저로 열어 본다 (여기선 가짜 페이지가 없어 무시됨)
+  assert.deepEqual(opened.sort(), ["https://a.com/1", "https://b.com/2", "https://news.google.com/rss/articles/x"]);
   const e = store.data.events[0];
   assert.deepEqual([e?.title, e?.start, e?.end], ["무진장", "2026-12-10", "2026-12-21"]); // 다른 브랜드 12/1~31, 메뉴 날짜는 무시
   assert.match(store.data.sources[0].lastResult!, /본문 2건 열람/);
@@ -666,4 +667,32 @@ test("뉴스룸 따라가기 진단: 목록 링크 수·검색어 글 수·열�
     "목록 링크 3개 중 '무진장' 글 1개 → 열람 1개 → 날짜 1개 → 등록 1 · 확정 0 · 대기 0",
   );
   assert.equal(await run(`<a href="/n/2">신상품</a><a href="/n/3">채용</a>`), "목록 링크 2개 중 '무진장' 글 0개 → 열람 0개 → 날짜 0개 → 등록 0 · 확정 0 · 대기 0");
+});
+
+test("Google 뉴스 링크는 브라우저로 열어 원문 본문을 읽는다 (Bing이 비어도)", async () => {
+  const { articleOpenMode } = await import("../pipeline");
+  assert.equal(articleOpenMode("https://news.google.com/rss/articles/CBMiX"), "render");
+  assert.equal(articleOpenMode("https://www.hankyung.com/a/1"), "plain");
+  assert.equal(articleOpenMode("https://n.news.naver.com/a/1"), null);
+
+  const opened: { url: string; render?: boolean }[] = [];
+  const fetcher: Fetcher = {
+    get: async (url, o) => {
+      opened.push({ url, render: o?.render });
+      return `<div id="articleBody">컬리가 컬리푸드페스타를 12월 17일부터 20일까지 연다.</div>`;
+    },
+    allowed: async () => true,
+  };
+  const src: Source = { ...newsSrc, id: "food", brandId: "kurly", query: "컬리푸드페스타", eventName: "컬리푸드페스타" };
+  const store = new MemoryStore({ sources: [src], events: [], candidates: [], siteRequests: [], reports: {} });
+  const s = await runCrawl(store, {
+    fetcher,
+    news: news([
+      { title: "컬리푸드페스타 개최", link: "https://news.google.com/rss/articles/A", publisher: "a.com", date: "2026-11-26" },
+      { title: "컬리푸드페스타 184개 브랜드", link: "https://news.google.com/rss/articles/B", publisher: "b.com", date: "2026-11-26" },
+    ]),
+  }, { today: "2026-12-02", now: "t" });
+  assert.deepEqual(opened.map((o) => o.render), [true, true]);
+  assert.equal(s.created.length, 1);
+  assert.match(store.data.sources[0].lastResult!, /그중 Google 링크 2건 브라우저/);
 });

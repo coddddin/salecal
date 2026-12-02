@@ -91,7 +91,11 @@ async function readCapped(res: Response): Promise<string> {
 
 /** 브라우저 실행 부분 (테스트에서 가짜로 바꾼다) */
 export interface BrowserPage {
-  goto(url: string, opts: { waitUntil: "networkidle"; timeout: number }): Promise<{ status(): number } | null>;
+  goto(url: string, opts: { waitUntil: "domcontentloaded" | "networkidle"; timeout: number }): Promise<{ status(): number } | null>;
+  /** 잠깐 기다리기 (스크립트가 목록을 그릴 시간). 테스트용 가짜에는 없어도 됨 */
+  waitForTimeout?(ms: number): Promise<void>;
+  /** 최종 주소 (리디렉션 뒤). 테스트용 가짜에는 없어도 됨 */
+  url?(): string;
   content(): Promise<string>;
   innerText(selector: string): Promise<string>;
 }
@@ -115,11 +119,16 @@ export async function renderWithBrowser(url: string, launch: BrowserLauncher = l
     let status = 0;
     for (let attempt = 0; attempt < 2; attempt++) {
       await politeWait(host);
-      status = (await page.goto(url, { waitUntil: "networkidle", timeout: 30_000 }))?.status() ?? 0;
+      // 'networkidle'은 광고·추적 요청이 끝없이 이어지는 사이트에서 시간 초과가 나서, 문서 로드 + 2초로 기다린다
+      status = (await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 }))?.status() ?? 0;
+      await page.waitForTimeout?.(2_000);
       if (status !== 403) break;
       if (attempt === 0) await sleep(backoffMs(0)); // 403이면 한 번만 더 시도
     }
     if (status === 403) throw new Error("HTTP 403");
+    // 리디렉션으로 도착한 최종 주소도 공인 주소인지 확인 (Google 뉴스 링크 → 언론사 기사)
+    const finalUrl = page.url?.();
+    if (finalUrl && finalUrl !== url) await assertPublicUrl(finalUrl);
     const text = await page.innerText("body").catch(() => "");
     if (text.replace(/\s+/g, " ").trim().length < MIN_RENDERED_TEXT) throw new Error("브라우저로 열었지만 내용이 거의 없음 (차단 가능성)");
     return (await page.content()).slice(0, MAX_BYTES);
