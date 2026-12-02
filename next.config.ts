@@ -1,9 +1,28 @@
 import type { NextConfig } from "next";
 
+/**
+ * 모든 응답에 붙이는 보안 헤더.
+ * - CSP는 일부러 넣지 않았다: Firebase 로그인(Google 팝업·리디렉트)이 firebaseapp.com / apis.google.com
+ *   스크립트와 iframe을 쓰고, 테마 스크립트가 인라인이라 엄격한 CSP는 로그인을 깨뜨리기 쉽다.
+ *   넣고 싶으면 먼저 Content-Security-Policy-Report-Only 로 위반만 기록해 보고 확정할 것.
+ * - Cross-Origin-Opener-Policy도 넣지 않는다: same-origin이면 Google 로그인 팝업이 창과 통신하지 못한다.
+ * - X-Frame-Options는 "이 사이트를 남이 iframe에 넣는 것"만 막는다. 이 사이트가 Firebase 인증용
+ *   iframe을 여는 것과는 무관하다.
+ */
+const securityHeaders = [
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()" },
+];
+
 const nextConfig: NextConfig = {
-  /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
+  poweredByHeader: false,
+  async headers() {
+    return [{ source: "/:path*", headers: securityHeaders }];
+  },
   turbopack: {
     rules: {
       "*.css": {

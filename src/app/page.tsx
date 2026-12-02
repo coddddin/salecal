@@ -1,8 +1,12 @@
+import type { Metadata } from "next";
 import { cacheLife, cacheTag } from "next/cache";
 import { BrandsProvider } from "@/components/brands-context";
 import { SaleCalendar } from "@/components/calendar/sale-calendar";
 import { addDays, todayKST } from "@/lib/dates";
 import { listBrands, listEvents } from "@/lib/events-repo";
+
+// 대표 주소 지정 (?brands= 같은 쿼리가 붙은 주소가 따로 색인되지 않도록)
+export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 async function loadCalendar() {
   "use cache";

@@ -11,3 +11,4 @@ pnpm dev
 - 키·비밀값은 절대 커밋하지 않습니다 (`.env*`는 무시됨, 수집기 키는 GitHub Secrets).
 - iCal 구독: `/api/calendar.ics`, 브랜드 지정 `?brands=steam,musinsa`, 단일 일정 `?event=<id>`
 - 설계와 참고 오픈소스: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- 배포(Vercel 무료 플랜, 단계별): [docs/DEPLOY.md](docs/DEPLOY.md)
