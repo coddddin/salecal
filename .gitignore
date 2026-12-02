@@ -40,3 +40,6 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 !.env.example
+
+# Claude Code 하위 세션 작업 공간
+.claude/worktrees/
