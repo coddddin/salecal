@@ -23,6 +23,13 @@ export const BRANDS: Brand[] = [
   { id: "steam", name: "Steam", category: "game", url: "https://store.steampowered.com" },
   { id: "ohou", name: "오늘의집", category: "living", url: "https://ohou.se" },
   { id: "kurly", name: "컬리", category: "food", url: "https://www.kurly.com" },
+  { id: "ssg", name: "SSG", category: "marketplace", url: "https://www.ssg.com" },
+  { id: "lotteshopping", name: "롯데백화점", category: "fashion", url: "https://www.lotteshopping.com" },
+  { id: "hyundaidept", name: "현대백화점", category: "fashion", url: "https://www.ehyundai.com" },
+  { id: "ably", name: "에이블리", category: "fashion", url: "https://a-bly.com" },
+  { id: "amazon", name: "아마존", category: "marketplace", url: "https://www.amazon.com" },
+  { id: "epic", name: "에픽게임즈", category: "game", url: "https://store.epicgames.com" },
+  { id: "playstation", name: "플레이스테이션", category: "game", url: "https://store.playstation.com" },
 ];
 
 export const BRAND_BY_ID: Record<string, Brand> = Object.fromEntries(BRANDS.map((b) => [b.id, b]));
