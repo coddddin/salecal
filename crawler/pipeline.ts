@@ -4,7 +4,7 @@ import { addDays, diffDays } from "../src/lib/dates";
 import { classify, type Decision } from "./classify";
 import { extractEvents, type Extracted } from "./extract";
 import type { Fetcher } from "./fetch";
-import { articleSnippets, findEventLinks, findLinksByText, htmlToText, publishedDate } from "./html";
+import { articleSnippets, countLinks, findEventLinks, findLinksByText, htmlToText, publishedDate } from "./html";
 import { parseFeed, type NewsItem } from "./news";
 import type { NewsSearch } from "./news";
 import { predictEvents } from "./patterns";
@@ -17,12 +17,52 @@ export const NEWS_MAX_AGE_DAYS = 30;
 export const NEWS_MIN_PUBLISHERS = 2;
 /** 제목에 날짜가 없을 때 본문을 열어 보는 기사 수 (감시 대상 1개당) */
 export const NEWS_MAX_ARTICLES = 15;
+/** 뉴스룸 목록에서 열어 보는 글 수 (감시 대상 1개당) */
+export const FOLLOW_MAX_LINKS = 8;
+
+/**
+ * 다른 언론사 기사를 그대로 옮겨 싣는 포털·중계 사이트. 독립된 언론사로 세지 않는다
+ * (예: msn.com이 이데일리 기사를 다시 실으면 같은 보도가 2곳으로 부풀려짐). 하위 도메인 포함.
+ */
+export const AGGREGATOR_DOMAINS = [
+  "msn.com",
+  "news.naver.com",
+  "n.news.naver.com",
+  "v.daum.net",
+  "news.daum.net",
+  "news.nate.com",
+  "zum.com",
+  "news.zum.com",
+  "yahoo.com",
+  "bing.com",
+  "google.com",
+] as const;
+
+/** 언론사 도메인이 포털·중계 사이트인지 (하위 도메인 포함) */
+export function isAggregator(publisher: string): boolean {
+  const h = publisher.trim().toLowerCase().replace(/^www\./, "");
+  return AGGREGATOR_DOMAINS.some((d) => h === d || h.endsWith(`.${d}`));
+}
+
+/**
+ * 일정의 근거. 예전 일정은 basis가 없으므로, 자동 등록 + 요약이 "[언론사, …] 기사 제목" 형식이면 뉴스 근거로 본다.
+ */
+export function basisOf(e: SaleEvent): SaleEvent["basis"] {
+  if (e.basis) return e.basis;
+  if (e.origin !== "auto") return undefined;
+  return e.summary?.startsWith("[") ? "news" : "page";
+}
+
+/** 뉴스 합의로 자동 등록된 일정 (스스로 고치거나 숨길 수 있는 대상) */
+export const isNewsBased = (e: SaleEvent) => e.origin === "auto" && basisOf(e) === "news";
 
 export interface RunSummary {
   at: string;
   sources: { id: string; status: string; found?: number }[];
   created: string[];
   confirmed: string[];
+  /** 뉴스 근거 일정 중 보도 합의에 맞춰 날짜를 고친 것 */
+  corrected: string[];
   predicted: string[];
   candidates: number;
   hidden: string[];
@@ -44,6 +84,8 @@ interface RangeGroup<T> {
   end: string;
   publishers: Set<string>;
   first: T;
+  /** 이 기간을 보도한 가장 최근 기사 날짜 (YYYY-MM-DD) */
+  latest?: string;
 }
 
 /**
@@ -63,7 +105,8 @@ export function clusterRanges<T>(groups: RangeGroup<T>[]): RangeGroup<T>[] {
     .map(({ members }) => {
       const rep = members[0]; // 가장 많이 보도된 정확한 기간
       const publishers = new Set(members.flatMap((m) => [...m.publishers]));
-      return { start: rep.start, end: rep.end, publishers, first: rep.first };
+      const latest = members.map((m) => m.latest ?? "").reduce((a, b) => (b > a ? b : a), "") || undefined;
+      return { start: rep.start, end: rep.end, publishers, first: rep.first, ...(latest ? { latest } : {}) };
     })
     .sort((a, b) => b.publishers.size - a.publishers.size || a.start.localeCompare(b.start));
 }
@@ -80,12 +123,17 @@ const canOpenArticle = (link: string) => {
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex").slice(0, 16);
 const norm = (s: string) => s.replace(/\s+/g, "").toLowerCase();
+/** 뉴스·RSS 감시 대상의 행사명 (같은 행사명끼리 증거를 합친다) */
+const eventNameOf = (src: Source) => src.eventName?.trim() || src.query?.trim() || "";
+const near = (a: { start: string; end: string }, b: { start: string; end: string }) =>
+  Math.abs(diffDays(a.start, b.start)) <= NEAR_RANGE_DAYS && Math.abs(diffDays(a.end, b.end)) <= NEAR_RANGE_DAYS;
 
 export async function runCrawl(store: Store, deps: Deps, opts: { today: string; now: string; force?: boolean }): Promise<RunSummary> {
   const { today, now } = opts;
-  const summary: RunSummary = { at: now, sources: [], created: [], confirmed: [], predicted: [], candidates: 0, hidden: [], siteRequests: [] };
+  const summary: RunSummary = { at: now, sources: [], created: [], confirmed: [], corrected: [], predicted: [], candidates: 0, hidden: [], siteRequests: [] };
   const events: SaleEvent[] = await store.events();
-  const evidence: { src: Source; groups: NewsGroup[]; stats: string }[] = [];
+  /** pool = 브랜드 + 행사명. 같은 브랜드라도 행사가 다르면 따로 판정 (컬리푸드페스타 ≠ 컬리뷰티페스타) */
+  const evidence: { src: Source; pool: string; groups: NewsGroup[]; stats: string; matched: number }[] = [];
 
   // 1) 감시 대상 확인 (공지 페이지, 뉴스 검색)
   for (const src of await store.sources()) {
@@ -101,7 +149,7 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
     summary.predicted.push(id);
   }
 
-  // 3) 신고 집계 → 숨김. 다른 이유(취소 등)로 숨긴 일정은 신고 수와 상관없이 그대로 둔다
+  // 3) 신고 집계 → 숨김. 다른 이유(취소, 근거 사라짐 등)로 숨긴 일정은 신고 수와 상관없이 그대로 둔다
   const counts = await store.reportCounts();
   for (const e of events) {
     const n = counts[e.id] ?? 0;
@@ -136,7 +184,15 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
   return summary;
 
   /** 추출 결과 하나를 분류대로 반영 */
-  async function apply(x: Extracted, d: Decision, src: Source, sourceUrl: string): Promise<Decision["kind"]> {
+  async function apply(
+    x: Extracted,
+    d: Decision,
+    src: Source,
+    sourceUrl: string,
+    basis: "news" | "page",
+    evidenceDate?: string,
+  ): Promise<Decision["kind"]> {
+    const dated = basis === "news" && evidenceDate ? { evidenceDate } : {};
     if (d.kind === "create") {
       const e: Omit<SaleEvent, "id"> = {
         brandId: src.brandId,
@@ -148,17 +204,24 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
         verifiedAt: now,
         origin: "auto",
         summary: x.snippet.slice(0, 120),
+        basis,
+        ...dated,
       };
       const id = await store.createEvent(e);
       events.push({ ...e, id });
       summary.created.push(id);
     } else if (d.kind === "confirm") {
-      const patch = { status: "confirmed" as const, start: x.start, end: x.end, sourceUrl, verifiedAt: now, sample: false };
+      const patch = { status: "confirmed" as const, start: x.start, end: x.end, sourceUrl, verifiedAt: now, sample: false, basis, ...dated };
       await store.updateEvent(d.eventId, patch);
       Object.assign(events.find((e) => e.id === d.eventId)!, patch);
       summary.confirmed.push(d.eventId);
     } else if (d.kind === "touch") {
-      await store.updateEvent(d.eventId, { verifiedAt: now });
+      const e = events.find((ev) => ev.id === d.eventId)!;
+      // 공식 페이지 확인은 근거를 "page"로 올리고, 뉴스 확인은 기존 근거를 지키며 기사 날짜만 갱신
+      const patch: Partial<SaleEvent> =
+        basis === "page" ? { verifiedAt: now, ...(src.official ? { basis } : {}) } : { verifiedAt: now, basis: basisOf(e) ?? "news", ...dated };
+      await store.updateEvent(d.eventId, patch);
+      Object.assign(e, patch);
     } else if (d.kind === "candidate") {
       const added = await store.addCandidate({
         id: sha(`${src.brandId}|${x.start}|${x.end}|${x.title}`),
@@ -198,12 +261,13 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
   }
 
   /** 결과 요약 문자열 ("등록 1 · 확정 0 · 대기 2") */
-  function tally(kinds: Decision["kind"][], cancelled = 0) {
+  function tally(kinds: Decision["kind"][], cancelled = 0, extra: string[] = []) {
     const c = (k: Decision["kind"]) => kinds.filter((x) => x === k).length;
     const parts = [`등록 ${c("create")}`, `확정 ${c("confirm")}`, `대기 ${c("candidate")}`];
     if (c("touch")) parts.push(`유지 ${c("touch")}`);
     if (c("skip")) parts.push(`제외 ${c("skip")}`);
     if (cancelled) parts.push(`취소 처리 ${cancelled}`);
+    parts.push(...extra);
     return parts.join(" · ");
   }
 
@@ -226,7 +290,8 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
         await store.updateSource(src.id, { lastCheckedAt: now, lastError: "" });
         return { status: "unchanged" };
       }
-      const found = src.follow && src.query ? await followArticles(src, html) : extractEvents(text, today);
+      const followed = src.follow && src.query ? await followArticles(src, html) : undefined;
+      const found = followed ? followed.found : extractEvents(text, today);
       const kinds: Decision["kind"][] = [];
       let cancelled = 0;
       for (const x of found) {
@@ -234,9 +299,11 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
           cancelled += await hideCancelled(x, src.brandId);
           continue;
         }
-        kinds.push(await apply(x, classify(x, { brandId: src.brandId, official: src.official, today, existing: events }), src, src.url));
+        kinds.push(await apply(x, classify(x, { brandId: src.brandId, official: src.official, today, existing: events }), src, src.url, "page"));
       }
-      const lastResult = `날짜 ${found.length}개 찾음 → ${tally(kinds, cancelled)}`;
+      const lastResult = followed
+        ? `${followed.stats} → 날짜 ${found.length}개 → ${tally(kinds, cancelled)}`
+        : `날짜 ${found.length}개 찾음 → ${tally(kinds, cancelled)}`;
       // 날짜도 못 찾고 글자도 거의 없으면 자바스크립트로 그리는 페이지일 가능성이 큼
       const hint = !found.length && text.length < 200 && !src.render ? "본문이 거의 비어 있음: 자바스크립트 페이지면 '브라우저로 열기'를 켜세요" : "";
       await store.updateSource(src.id, { lastCheckedAt: now, lastChangedAt: now, lastHash: hash, lastError: hint, lastResult });
@@ -247,7 +314,8 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
   }
 
   /**
-   * 뉴스·RSS 증거 모으기 (판정은 모든 출처를 모은 뒤 브랜드별로 한 번에: decideNews).
+   * 뉴스·RSS 증거 모으기 (판정은 모든 출처를 모은 뒤 브랜드+행사명별로 한 번에: decideNews).
+   * 포털·중계 사이트(AGGREGATOR_DOMAINS)가 옮겨 실은 기사는 독립 언론사가 아니므로 뺀다.
    * 최근 기사 중 제목·요약에 검색어가 있는 것만 보고, 제목에 날짜가 없으면 원문 본문을 열어 본다.
    */
   async function collectNews(src: Source): Promise<{ status: string; found?: number }> {
@@ -261,7 +329,9 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
       } else {
         all = await deps.news.search(query);
       }
+      const relayed = all.filter((it) => isAggregator(it.publisher)).length;
       const items = all.filter((it) => {
+        if (isAggregator(it.publisher)) return false;
         const age = diffDays(it.date, today);
         return age >= 0 && age <= NEWS_MAX_AGE_DAYS && norm(`${it.title} ${it.description}`).includes(norm(query));
       });
@@ -291,15 +361,18 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
           const key = `${x.start}|${x.end}`;
           const g = groups.get(key) ?? { start: x.start, end: x.end, publishers: new Set<string>(), first: { item: it, src } };
           g.publishers.add(it.publisher);
+          if (!g.latest || it.date > g.latest) g.latest = it.date;
           groups.set(key, g);
         }
       }
       const stats =
-        `기사 ${all.length}건 → 최근·검색어 일치 ${items.length}건` +
+        `기사 ${all.length}건` +
+        (relayed ? ` (중계 사이트 ${relayed}건 제외)` : "") +
+        ` → 최근·검색어 일치 ${items.length}건` +
         (articlesRead ? ` (본문 ${articlesRead}건 열람)` : "") +
         ` → 기간 ${groups.size}개` +
         (ended.size ? ` · 이미 끝난 기간 ${ended.size}개 제외` : "");
-      evidence.push({ src, groups: [...groups.values()], stats });
+      evidence.push({ src, pool: `${src.brandId}|${norm(eventNameOf(src))}`, groups: [...groups.values()], stats, matched: items.length });
       await store.updateSource(src.id, { lastCheckedAt: now, lastHash: sha(items.map((i) => i.link).sort().join("|")), lastError: "" });
       return { status: "collected", found: groups.size };
     } catch (err) {
@@ -307,41 +380,51 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
     }
   }
 
-  /** 브랜드별로 모든 뉴스·RSS 증거를 합쳐(근사 합의) 판정한다 */
+  /** 브랜드+행사명(pool)별로 모든 뉴스·RSS 증거를 합쳐(근사 합의) 판정한다 */
   async function decideNews() {
-    const byBrand = new Map<string, typeof evidence>();
-    for (const ev of evidence) byBrand.set(ev.src.brandId, [...(byBrand.get(ev.src.brandId) ?? []), ev]);
-    for (const [brandId, list] of byBrand) {
+    const pools = new Map<string, typeof evidence>();
+    for (const ev of evidence) pools.set(ev.pool, [...(pools.get(ev.pool) ?? []), ev]);
+    for (const list of pools.values()) {
+      const brandId = list[0].src.brandId;
+      const name = eventNameOf(list[0].src);
       // 같은 기간은 출처를 합친다
       const merged = new Map<string, NewsGroup>();
       for (const g of list.flatMap((e) => e.groups)) {
         const key = `${g.start}|${g.end}`;
         const m = merged.get(key);
-        if (m) g.publishers.forEach((p) => m.publishers.add(p));
-        else merged.set(key, { ...g, publishers: new Set(g.publishers) });
+        if (m) {
+          g.publishers.forEach((p) => m.publishers.add(p));
+          if (g.latest && (!m.latest || g.latest > m.latest)) m.latest = g.latest;
+        } else merged.set(key, { ...g, publishers: new Set(g.publishers) });
       }
       const ranked = clusterRanges([...merged.values()]);
+      // 가장 많이 보도된 기간만 믿을 만함 (2곳 이상 + 2위보다 확실히 많음). 다른 기간은 충돌로 보고 사람 확인
+      const trusted = (i: number) =>
+        i === 0 && ranked[0].publishers.size >= NEWS_MIN_PUBLISHERS && (ranked[1]?.publishers.size ?? 0) < ranked[0].publishers.size;
+      // 먼저 기존 뉴스 일정을 바로잡고, 그 결과를 본 상태로 분류한다
+      const fixes = await selfCorrect(brandId, name, ranked, ranked.length && trusted(0) ? ranked[0] : undefined, list.some((e) => e.matched > 0));
+
       const kinds: Decision["kind"][] = [];
       for (const [i, g] of ranked.entries()) {
         const n = g.publishers.size;
-        // 가장 많이 보도된 기간만 자동 등록 후보. 다른 기간은 충돌로 보고 사람 확인
-        const trusted = i === 0 && n >= NEWS_MIN_PUBLISHERS && (ranked[1]?.publishers.size ?? 0) < n;
-        const src = g.first.src;
         const x: Extracted = {
-          title: src.eventName?.trim() || src.query!.trim(),
+          title: name,
           start: g.start,
           end: g.end,
           snippet: `[${[...g.publishers].join(", ")}] ${g.first.item.title}`.slice(0, 200),
           hasKeyword: true,
         };
         const reason = n < NEWS_MIN_PUBLISHERS ? `언론 ${n}곳만 보도` : "다른 날짜 보도와 엇갈림";
-        kinds.push(await apply(x, classify(x, { brandId, official: trusted, today, existing: events, untrustedReason: reason }), src, g.first.item.link));
+        const d = classify(x, { brandId, official: trusted(i), today, existing: events, untrustedReason: reason });
+        kinds.push(await apply(x, d, g.first.src, g.first.item.link, "news", g.latest));
       }
       const top = ranked
         .slice(0, 3)
         .map((g) => `${g.start.slice(5).replace("-", "/")}~${g.end.slice(5).replace("-", "/")} ${g.publishers.size}곳`)
         .join(", ");
-      const verdict = ranked.length ? `브랜드 합산 ${top} → ${tally(kinds)}` : "브랜드 합산 기간 없음";
+      const verdict = ranked.length
+        ? `'${name}' 합산 ${top} → ${tally(kinds, 0, fixes)}`
+        : `'${name}' 합산 기간 없음` + (fixes.length ? ` → ${fixes.join(" · ")}` : "");
       for (const ev of list) {
         await store.updateSource(ev.src.id, { lastChangedAt: now, lastResult: `${ev.stats} → ${verdict}` });
       }
@@ -349,19 +432,87 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
   }
 
   /**
+   * 뉴스 근거로 자동 등록한 같은 행사(제목 = 행사명, 아직 안 끝남)를 이번 보도 합의에 맞춰 스스로 고친다.
+   * - 믿을 만한 기간이 가까운데(±NEAR_RANGE_DAYS) 날짜가 다름 → 날짜 정정 (확정 유지)
+   * - 가까운 기간이 하나도 없고, 근거 기사가 아직 최근(검색 범위 안)이며, 시작 전 → 숨김(unsupported).
+   *   그때 근거였던 기사들이 아직 검색되는데 더는 이 날짜를 말하지 않으므로 예전 판단이 틀렸던 것.
+   *   근거가 오래돼 기사가 검색 범위를 벗어난 경우(자연스러운 노화)나 이미 시작한 행사는 숨기지 않는다.
+   *   검색어에 맞는 기사가 하나도 없으면(검색 장애 등) 판단하지 않는다.
+   * - 근거 없음으로 숨겼던 일정에 다시 믿을 만한 기간이 가까우면 → 다시 보이기
+   * 고친 결과는 events에 바로 반영되어, 이어지는 분류에서 같은 보도는 "유지"가 된다.
+   */
+  async function selfCorrect(brandId: string, name: string, ranked: NewsGroup[], top: NewsGroup | undefined, hadArticles: boolean): Promise<string[]> {
+    let corrected = 0;
+    let hidden = 0;
+    let restored = 0;
+    for (const e of events) {
+      if (e.brandId !== brandId || !isNewsBased(e) || norm(e.title) !== norm(name) || e.end < today) continue;
+      if (e.hidden && e.hiddenReason !== "unsupported") continue; // 신고·취소로 숨긴 건 건드리지 않음
+      const patch: Partial<SaleEvent> = {};
+      if (top && near(top, e)) {
+        if (e.hidden) {
+          patch.hidden = false;
+          restored++;
+        }
+        if (top.start !== e.start || top.end !== e.end) {
+          Object.assign(patch, {
+            start: top.start,
+            end: top.end,
+            status: "confirmed",
+            sourceUrl: top.first.item.link,
+            verifiedAt: now,
+            basis: "news",
+            ...(top.latest ? { evidenceDate: top.latest } : {}),
+          } satisfies Partial<SaleEvent>);
+          corrected++;
+          summary.corrected.push(e.id);
+        }
+      } else if (!e.hidden && hadArticles && e.start > today && !ranked.some((g) => near(g, e)) && evidenceIsRecent(e)) {
+        patch.hidden = true;
+        patch.hiddenReason = "unsupported";
+        hidden++;
+        summary.hidden.push(e.id);
+      }
+      if (Object.keys(patch).length) {
+        await store.updateEvent(e.id, patch);
+        Object.assign(e, patch);
+      }
+    }
+    const out: string[] = [];
+    if (corrected) out.push(`날짜 정정 ${corrected}`);
+    if (hidden) out.push(`근거 사라져 숨김 ${hidden}`);
+    if (restored) out.push(`다시 보임 ${restored}`);
+    return out;
+  }
+
+  /** 근거 기사 날짜(예전 일정은 마지막 확인일)가 아직 뉴스 검색 범위 안쪽(여유 3일)인지 */
+  function evidenceIsRecent(e: SaleEvent): boolean {
+    const d = e.evidenceDate ?? e.verifiedAt?.slice(0, 10) ?? "";
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
+    return diffDays(d, today) <= NEWS_MAX_AGE_DAYS - 3;
+  }
+
+  /**
    * 뉴스룸·공지 목록에서 검색어가 들어간 글을 열어 본문의 기간을 찾는다.
    * 글의 발행일을 기준으로 "15일부터 25일까지" 같은 표현도 읽는다.
    */
-  async function followArticles(src: Source, listHtml: string): Promise<Extracted[]> {
+  async function followArticles(src: Source, listHtml: string): Promise<{ found: Extracted[]; stats: string }> {
     const query = src.query!;
     const name = src.eventName?.trim() || query;
     const out: Extracted[] = [];
-    for (const link of findLinksByText(listHtml, src.url, query, 8)) {
+    const matching = findLinksByText(listHtml, src.url, query, Infinity);
+    let opened = 0;
+    let old = 0;
+    for (const link of matching.slice(0, FOLLOW_MAX_LINKS)) {
       try {
         if (!(await deps.fetcher.allowed(link))) continue;
         const html = await deps.fetcher.get(link, { render: src.render });
+        opened++;
         const published = publishedDate(html);
-        if (published && diffDays(published, today) > 120) continue; // 오래된 보도자료
+        if (published && diffDays(published, today) > 120) {
+          old++; // 오래된 보도자료
+          continue;
+        }
         const snippet = articleSnippets(html, query);
         for (const x of extractEvents(snippet, today, published ? { refDate: published } : {})) {
           out.push({ ...x, title: name, hasKeyword: true });
@@ -370,7 +521,13 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
         // 글 하나 못 여는 건 무시
       }
     }
-    return out;
+    // 진단: 목록에 링크가 있었는지, 검색어 글이 있었는지, 실제로 열었는지 나눠서 보여 준다
+    const stats =
+      `목록 링크 ${countLinks(listHtml)}개 중 '${query}' 글 ${matching.length}개` +
+      (matching.length > FOLLOW_MAX_LINKS ? ` (앞 ${FOLLOW_MAX_LINKS}개만)` : "") +
+      ` → 열람 ${opened}개` +
+      (old ? ` (오래된 글 ${old}개 제외)` : "");
+    return { found: out, stats };
   }
 
   async function testSiteRequest(id: string, url: string): Promise<string> {

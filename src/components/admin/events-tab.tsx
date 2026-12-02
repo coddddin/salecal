@@ -126,7 +126,11 @@ export function EventsTab() {
                 {e.origin === "pattern" && <span className="ml-1.5 text-[11px] text-muted">🔁 패턴 예상</span>}
                 {e.hidden && (
                   <span className="ml-1.5 rounded-full bg-rose-500/15 px-1.5 text-[11px] text-rose-500">
-                    {e.hiddenReason === "cancelled" ? "취소·연기로 숨김" : `신고로 숨김 (${e.reportCount ?? 0})`}
+                    {e.hiddenReason === "cancelled"
+                      ? "취소·연기로 숨김"
+                      : e.hiddenReason === "unsupported"
+                        ? "근거 사라져 숨김"
+                        : `신고로 숨김 (${e.reportCount ?? 0})`}
                   </span>
                 )}
               </span>

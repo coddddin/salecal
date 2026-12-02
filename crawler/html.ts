@@ -84,6 +84,11 @@ export function articleSnippets(html: string, query: string, maxChars = 2000): s
   return [...new Set(picked)].join("\n").slice(0, maxChars);
 }
 
+/** 페이지의 링크(a[href]) 수 (뉴스룸 따라가기 진단용) */
+export function countLinks(html: string): number {
+  return cheerio.load(html)("a[href]").length;
+}
+
 /** 목록 페이지에서 글자(또는 주소)에 검색어가 들어간 같은 사이트 링크. 위에서부터 limit개 */
 export function findLinksByText(html: string, baseUrl: string, query: string, limit = 8): string[] {
   const $ = cheerio.load(html);
