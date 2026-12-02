@@ -1,28 +1,8 @@
 import { cacheLife, cacheTag } from "next/cache";
-import type { SaleEvent } from "@/data/types";
 import { addDays, todayKST } from "@/lib/dates";
-import { listBrands, listEvents } from "@/lib/events-repo";
-
-
-const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/;/g, "\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");
-const ymd = (d: string) => d.replaceAll("-", "");
-
-function vevent(e: SaleEvent, stamp: string, names: Record<string, string>) {
-  const brand = names[e.brandId] ?? e.brandId;
-  const status = e.status === "expected" ? "[예상] " : "";
-  return [
-    "BEGIN:VEVENT",
-    `UID:${e.id}@salecal`,
-    `DTSTAMP:${stamp}`,
-    `DTSTART;VALUE=DATE:${ymd(e.start)}`,
-    `DTEND;VALUE=DATE:${ymd(addDays(e.end, 1))}`, // 종일 일정은 종료일 다음 날
-    `SUMMARY:${esc(`${status}${e.title.includes(brand) ? "" : `${brand} `}${e.title}`)}`,
-    `DESCRIPTION:${esc(`${e.summary ?? ""}\n출처: ${e.sourceUrl}`)}`,
-    `URL:${e.sourceUrl}`,
-    "TRANSP:TRANSPARENT",
-    "END:VEVENT",
-  ].join("\r\n");
-}
+import { getFeedSettings, listBrands, listEvents } from "@/lib/events-repo";
+import { isFeedToken } from "@/lib/feed-token";
+import { buildCalendar, type AlarmDays } from "@/lib/ics";
 
 /**
  * 캘린더 앱은 구독 주소를 자주 확인하므로, Firestore 읽기를 요청마다 하지 않고
@@ -36,34 +16,54 @@ async function loadFeedData() {
   return { events, names: Object.fromEntries(brandList.map((b) => [b.id, b.name])) as Record<string, string> };
 }
 
-/** /api/calendar.ics?brands=steam,musinsa  또는  ?event=<id> */
+/**
+ * 개인 피드 설정은 토큰별로 5분만 저장 (브랜드를 바꾸면 늦어도 몇 분 안에 반영).
+ * 오류는 저장하지 않고 그대로 던진다.
+ */
+async function loadPersonalFeed(token: string) {
+  "use cache";
+  cacheLife({ stale: 60, revalidate: 300, expire: 600 });
+  return getFeedSettings(token);
+}
+
+const text = (body: string, status: number) => new Response(body, { status, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+
+/** /api/calendar.ics?brands=steam,musinsa  또는  ?event=<id>  또는  ?feed=<개인 토큰> */
 export async function GET(req: Request) {
   const url = new URL(req.url);
-  const brands = url.searchParams.get("brands")?.split(",").filter(Boolean);
+  const feedToken = url.searchParams.get("feed");
   const eventId = url.searchParams.get("event");
+  let brands = url.searchParams.get("brands")?.split(",").filter(Boolean);
+  let alarmDays: AlarmDays | undefined;
+
+  if (feedToken !== null) {
+    if (!isFeedToken(feedToken)) return text("구독 주소를 찾을 수 없어요.", 404);
+    let feed;
+    try {
+      feed = await loadPersonalFeed(feedToken);
+    } catch (err) {
+      console.error("[calendar.ics] 개인 피드 읽기 실패:", err);
+      return text("잠시 후 다시 시도해 주세요.", 503);
+    }
+    if (!feed) return text("구독 주소를 찾을 수 없어요.", 404);
+    brands = feed.brands;
+    alarmDays = feed.alarmDays;
+  }
 
   const { events, names } = await loadFeedData();
-  const picked = events.filter((e) => (eventId ? e.id === eventId : !brands?.length || brands.includes(e.brandId)));
+  const picked = events.filter((e) => {
+    if (feedToken !== null) return brands!.includes(e.brandId); // 구독 브랜드가 없으면 빈 캘린더
+    return eventId ? e.id === eventId : !brands?.length || brands.includes(e.brandId);
+  });
 
-  const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");
-  const body = [
-    "BEGIN:VCALENDAR",
-    "VERSION:2.0",
-    "PRODID:-//salecal//KO",
-    "CALSCALE:GREGORIAN",
-    "METHOD:PUBLISH",
-    "X-WR-CALNAME:세일캘린더",
-    "X-WR-TIMEZONE:Asia/Seoul",
-    "REFRESH-INTERVAL;VALUE=DURATION:PT6H",
-    ...picked.map((e) => vevent(e, stamp, names)),
-    "END:VCALENDAR",
-    "",
-  ].join("\r\n");
+  const body = buildCalendar(picked, names, { name: feedToken !== null ? "세일캘린더 · 내 알림" : "세일캘린더", alarmDays });
+  const filename = feedToken !== null ? "salecal-my" : eventId ? eventId.replace(/[^\w.-]/g, "_") : "salecal";
 
   return new Response(body, {
     headers: {
       "Content-Type": "text/calendar; charset=utf-8",
-      "Content-Disposition": `inline; filename="${eventId ? eventId : "salecal"}.ics"`,
+      "Content-Disposition": `inline; filename="${filename}.ics"`,
+      ...(feedToken !== null && { "Cache-Control": "private, max-age=300", "X-Robots-Tag": "noindex" }),
     },
   });
 }

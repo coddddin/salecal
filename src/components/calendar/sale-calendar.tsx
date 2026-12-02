@@ -1,11 +1,12 @@
 "use client";
 
-import { CalendarDays, ChevronLeft, ChevronRight, List, Moon, SlidersHorizontal, Sun } from "lucide-react";
+import { Bell, CalendarDays, ChevronLeft, ChevronRight, List, Moon, SlidersHorizontal, Sun } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { UserMenu } from "@/components/user-menu";
 import { useBrands } from "@/components/brands-context";
+import { useSubscription } from "@/components/subscription-context";
 import { CATEGORIES } from "@/data/brands";
 import type { SaleEvent } from "@/data/types";
 import { daysLeft, daysUntil, phaseOf } from "@/lib/calendar";
@@ -20,6 +21,11 @@ type View = "month" | "list";
 
 export function SaleCalendar({ events, today, isSample }: { events: SaleEvent[]; today: string; isSample: boolean }) {
   const { byId } = useBrands();
+  const sub = useSubscription();
+  const [mineOnly, setMineOnly] = useState(false);
+  // 로그인 + 구독 브랜드가 있을 때만 "내 브랜드만 보기" 적용
+  const myBrands = useMemo(() => (sub.user && sub.brands.length ? new Set(sub.brands) : null), [sub.user, sub.brands]);
+  const onlyMine = mineOnly && myBrands !== null;
   const [month, setMonth] = useState(monthKey(today));
   const [view, setView] = useState<View>("month");
   const [sheet, setSheet] = useState<SheetState>(null);
@@ -44,10 +50,11 @@ export function SaleCalendar({ events, today, isSample }: { events: SaleEvent[];
         const b = byId[e.brandId];
         if (!b || !filters.categories.has(b.category)) return false;
         if (filters.brands.size && !filters.brands.has(e.brandId)) return false;
+        if (onlyMine && !myBrands.has(e.brandId)) return false;
         if (!filters.includeExpected && e.status === "expected") return false;
         return true;
       }),
-    [events, filters, byId],
+    [events, filters, byId, onlyMine, myBrands],
   );
 
   const counts = useMemo(() => {
@@ -146,6 +153,23 @@ export function SaleCalendar({ events, today, isSample }: { events: SaleEvent[];
           <p className="mb-4 rounded-xl border border-dashed px-3 py-2 text-xs text-muted">
             지금 보이는 일정은 화면 개발용 <b className="text-foreground">예시 데이터</b>예요. Firebase 연결 후 실제 데이터로 바뀝니다.
           </p>
+        )}
+
+        {myBrands && (
+          <div className="mb-3 flex">
+            <button
+              type="button"
+              aria-pressed={onlyMine}
+              onClick={() => setMineOnly(!onlyMine)}
+              className={cn(
+                "flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition",
+                onlyMine ? "border-transparent bg-foreground text-background" : "bg-surface text-muted hover:text-foreground",
+              )}
+            >
+              <Bell className="size-3.5" /> 내 브랜드만 보기
+              <span className={cn(onlyMine ? "opacity-70" : "text-muted")}>{myBrands.size}</span>
+            </button>
+          </div>
         )}
 
         {/* 요약 */}

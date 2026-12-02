@@ -1,6 +1,7 @@
 import { cacheLife, cacheTag } from "next/cache";
 import { BrandsProvider } from "@/components/brands-context";
 import { SaleCalendar } from "@/components/calendar/sale-calendar";
+import { SubscriptionProvider } from "@/components/subscription-context";
 import { addDays, todayKST } from "@/lib/dates";
 import { listBrands, listEvents } from "@/lib/events-repo";
 
@@ -17,7 +18,9 @@ export default async function Home() {
   const { today, events, source, brands } = await loadCalendar();
   return (
     <BrandsProvider brands={brands}>
-      <SaleCalendar events={events} today={today} isSample={source !== "firestore" || events.some((e) => e.sample)} />
+      <SubscriptionProvider>
+        <SaleCalendar events={events} today={today} isSample={source !== "firestore" || events.some((e) => e.sample)} />
+      </SubscriptionProvider>
     </BrandsProvider>
   );
 }

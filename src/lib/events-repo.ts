@@ -1,8 +1,9 @@
 import "server-only";
-import { collection, getDocs, getFirestore, query, where } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, getFirestore, query, where } from "firebase/firestore";
 import { BRANDS } from "@/data/brands";
 import { SEED_EVENTS } from "@/data/events";
 import type { Brand, SaleEvent } from "@/data/types";
+import { toAlarmDays, type AlarmDays } from "./ics";
 import { firebaseApp } from "./firebase";
 
 export type EventSource = "firestore" | "seed" | "seed-fallback";
@@ -41,4 +42,24 @@ export async function listBrands(): Promise<Brand[]> {
     console.error("[events-repo] 브랜드 읽기 실패, 기본 목록 사용:", err);
     return BRANDS;
   }
+}
+
+export interface FeedSettings {
+  brands: string[];
+  alarmDays: AlarmDays;
+}
+
+/**
+ * 개인 피드 설정 `feeds/{token}` 읽기 (규칙상 문서 하나 get만 허용, 목록은 불가).
+ * 없는 토큰이거나 Firebase 설정이 없으면 null. 네트워크·권한 오류는 그대로 던진다.
+ * uid 등 다른 필드는 돌려주지 않는다.
+ */
+export async function getFeedSettings(token: string): Promise<FeedSettings | null> {
+  const app = firebaseApp();
+  if (!app) return null;
+  const snap = await getDoc(doc(getFirestore(app), "feeds", token));
+  if (!snap.exists()) return null;
+  const data = snap.data();
+  const brands = Array.isArray(data.brands) ? data.brands.filter((b): b is string => typeof b === "string") : [];
+  return { brands, alarmDays: toAlarmDays(data.alarmDays) };
 }

@@ -5,6 +5,7 @@ import { useBrands } from "@/components/brands-context";
 import { CATEGORIES } from "@/data/brands";
 import type { CategoryId } from "@/data/types";
 import { cn } from "@/lib/utils";
+import { AlertsButton } from "./alerts-panel";
 import { catVar } from "./shared";
 import { SiteRequestButton } from "./site-request";
 
@@ -116,6 +117,8 @@ export function Filters({
           {value.brands.size ? "선택한 브랜드만" : "전체 세일"} iCal 피드
         </span>
       </a>
+
+      <AlertsButton />
 
       <SiteRequestButton />
     </div>
