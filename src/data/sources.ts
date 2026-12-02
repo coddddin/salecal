@@ -44,8 +44,8 @@ export const DEFAULT_SOURCES: NewSource[] = [
   { brandId: "steam", url: "https://partner.steamgames.com/doc/marketing/upcoming_events?l=english", official: true, enabled: true },
   { ...newsroom("musinsa", MUSINSA_NEWSROOM_URL, "무진장"), render: true }, // 목록이 자바스크립트로 그려짐
   { ...newsroom("29cm", MUSINSA_NEWSROOM_URL, "이구위크"), render: true },
-  newsroom("coupang", COUPANG_NEWSROOM_URL, "쿠가세"),
-  newsroom("coupang", COUPANG_NEWSROOM_URL, "쿠패세"),
+  { ...newsroom("coupang", COUPANG_NEWSROOM_URL, "쿠가세"), render: true }, // 403이 잦아 브라우저로
+  { ...newsroom("coupang", COUPANG_NEWSROOM_URL, "쿠패세"), render: true },
   news("oliveyoung", "https://www.oliveyoung.co.kr", "올영세일"),
   news("musinsa", "https://www.musinsa.com", "무진장"),
   news("29cm", "https://www.29cm.co.kr", "이구위크"),

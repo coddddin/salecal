@@ -26,6 +26,9 @@ export const DEFAULT_PATCHES: { id: string; key: string; set: Partial<Source> }[
   // 무신사 뉴스룸 목록은 링크 23개 중 검색어 글 0개 → 자바스크립트로 그리는 목록으로 보여 브라우저로 연다
   { id: "newsroom-render-2026-12-musinsa-무진장", key: "source:page|musinsa|무진장", set: { render: true } },
   { id: "newsroom-render-2026-12-29cm-이구위크", key: "source:page|29cm|이구위크", set: { render: true } },
+  // 쿠팡 뉴스룸: 검색 페이지가 데이터센터 IP에 403을 자주 줌 → 브라우저로 열어 본다
+  { id: "newsroom-render-2026-12-coupang-쿠가세", key: "source:page|coupang|쿠가세", set: { render: true } },
+  { id: "newsroom-render-2026-12-coupang-쿠패세", key: "source:page|coupang|쿠패세", set: { render: true } },
 ];
 
 /**
