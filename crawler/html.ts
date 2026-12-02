@@ -39,3 +39,46 @@ export function findEventLinks(html: string, baseUrl: string, limit = 3): string
   });
   return [...out];
 }
+
+/** 기사 본문으로 자주 쓰이는 영역 (언론사마다 다름). 못 찾으면 전체 본문 */
+const ARTICLE_SELECTORS = [
+  '[itemprop="articleBody"]',
+  "#dic_area",
+  "#articleBody",
+  "#article-view-content-div",
+  "#newsct_article",
+  ".article_body",
+  ".article-body",
+  ".news_body",
+  "article",
+];
+
+/**
+ * 기사 HTML에서 검색어가 나온 문장과 바로 다음 문장만 뽑는다.
+ * (기사에는 작년 행사, 다른 회사 행사 날짜도 섞여 있어서 범위를 좁힘)
+ */
+export function articleSnippets(html: string, query: string, maxChars = 2000): string {
+  let text = "";
+  for (const sel of ARTICLE_SELECTORS) {
+    const t = htmlToText(html, sel);
+    if (t.length > 200) {
+      text = t;
+      break;
+    }
+  }
+  if (!text) text = htmlToText(html);
+  const q = query.replace(/\s+/g, "").toLowerCase();
+  const sentences = text
+    .replace(/\n+/g, " ")
+    .split(/(?<=[.!?。]|다\.)\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const picked: string[] = [];
+  sentences.forEach((s, i) => {
+    if (s.replace(/\s+/g, "").toLowerCase().includes(q)) {
+      picked.push(s);
+      if (sentences[i + 1]) picked.push(sentences[i + 1]);
+    }
+  });
+  return [...new Set(picked)].join("\n").slice(0, maxChars);
+}

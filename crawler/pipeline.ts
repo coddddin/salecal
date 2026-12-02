@@ -4,7 +4,7 @@ import { addDays, diffDays } from "../src/lib/dates";
 import { classify, type Decision } from "./classify";
 import { extractEvents, type Extracted } from "./extract";
 import type { Fetcher } from "./fetch";
-import { findEventLinks, htmlToText } from "./html";
+import { articleSnippets, findEventLinks, htmlToText } from "./html";
 import type { NewsSearch } from "./news";
 import { predictEvents } from "./patterns";
 import type { Store } from "./store";
@@ -14,6 +14,8 @@ export const HIDE_AT_REPORTS = 3;
 export const NEWS_MAX_AGE_DAYS = 30;
 /** 서로 다른 언론사가 이만큼 같은 날짜를 보도하면 자동 등록 */
 export const NEWS_MIN_PUBLISHERS = 2;
+/** 제목에 날짜가 없을 때 본문을 열어 보는 기사 수 (감시 대상 1개당) */
+export const NEWS_MAX_ARTICLES = 15;
 
 export interface RunSummary {
   at: string;
@@ -30,6 +32,16 @@ export interface Deps {
   fetcher: Fetcher;
   news: NewsSearch;
 }
+
+/** Google 뉴스 링크는 실제 기사로 바로 열리지 않아 본문을 읽을 수 없다 (네이버 결과는 원문 링크) */
+const canOpenArticle = (link: string) => {
+  try {
+    const h = new URL(link).hostname;
+    return !h.endsWith("news.google.com") && !h.endsWith("news.naver.com");
+  } catch {
+    return false;
+  }
+};
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex").slice(0, 16);
 const norm = (s: string) => s.replace(/\s+/g, "").toLowerCase();
@@ -152,6 +164,7 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
   function tally(kinds: Decision["kind"][], cancelled = 0) {
     const c = (k: Decision["kind"]) => kinds.filter((x) => x === k).length;
     const parts = [`등록 ${c("create")}`, `확정 ${c("confirm")}`, `대기 ${c("candidate")}`];
+    if (c("touch")) parts.push(`유지 ${c("touch")}`);
     if (c("skip")) parts.push(`제외 ${c("skip")}`);
     if (cancelled) parts.push(`취소 처리 ${cancelled}`);
     return parts.join(" · ");
@@ -215,11 +228,29 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
         return { status: "unchanged" };
       }
 
-      // 기간별로 보도한 언론사 모으기
+      // 기간별로 보도한 언론사 모으기. 제목·요약에 날짜가 없으면 기사 본문을 열어 본다
       const groups = new Map<string, { start: string; end: string; publishers: Set<string>; first: (typeof items)[number] }>();
+      const ended = new Set<string>();
+      let articlesRead = 0;
       for (const it of items) {
-        for (const x of extractEvents(`${it.title}\n${it.description}`, today, { refDate: it.date })) {
-          if (x.cancelled || x.end < today || diffDays(x.start, x.end) > 60) continue;
+        let found = extractEvents(`${it.title}\n${it.description}`, today, { refDate: it.date });
+        if (!found.length && articlesRead < NEWS_MAX_ARTICLES && canOpenArticle(it.link)) {
+          try {
+            if (await deps.fetcher.allowed(it.link)) {
+              articlesRead++;
+              const body = articleSnippets(await deps.fetcher.get(it.link), query);
+              found = extractEvents(body, today, { refDate: it.date });
+            }
+          } catch {
+            // 기사 하나 못 여는 건 무시
+          }
+        }
+        for (const x of found) {
+          if (x.cancelled || diffDays(x.start, x.end) > 60) continue;
+          if (x.end < today) {
+            ended.add(`${x.start}|${x.end}`);
+            continue;
+          }
           const key = `${x.start}|${x.end}`;
           const g = groups.get(key) ?? { start: x.start, end: x.end, publishers: new Set<string>(), first: it };
           g.publishers.add(it.publisher);
@@ -246,7 +277,12 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
         .slice(0, 3)
         .map((g) => `${g.start.slice(5).replace("-", "/")}~${g.end.slice(5).replace("-", "/")} ${g.publishers.size}곳`)
         .join(", ");
-      const lastResult = `기사 ${all.length}건 → 최근·검색어 일치 ${items.length}건 → 기간 ${ranked.length}개${top ? ` (${top})` : ""} → ${tally(kinds)}`;
+      const lastResult =
+        `기사 ${all.length}건 → 최근·검색어 일치 ${items.length}건` +
+        (articlesRead ? ` (본문 ${articlesRead}건 열람)` : "") +
+        ` → 기간 ${ranked.length}개${top ? ` (${top})` : ""}` +
+        (ended.size ? ` · 이미 끝난 기간 ${ended.size}개 제외` : "") +
+        ` → ${tally(kinds)}`;
       await store.updateSource(src.id, { lastCheckedAt: now, lastChangedAt: now, lastHash: hash, lastError: "", lastResult });
       return { status: "changed", found: ranked.length };
     } catch (err) {

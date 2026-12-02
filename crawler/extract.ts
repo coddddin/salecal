@@ -123,6 +123,11 @@ export interface ExtractOptions {
   refDate?: string;
 }
 
+/** 기사에서 과거 행사를 말하는 문장 ("지난해 행사는 6월 1~7일이었다") */
+const PAST_REF = /(지난\s*해|작년|전년|지난\s*\d{1,2}\s*월|지난\s*(?:번|달|시즌|회차)|올해\s*상반기|last\s+year)/i;
+/** 기사 날짜보다 이만큼 뒤의 기간은 쓰지 않는다 (몇 달 전에 미리 발표하는 경우는 드묾) */
+const NEWS_MAX_AHEAD_DAYS = 120;
+
 export function extractEvents(text: string, today: string, opts: ExtractOptions = {}): Extracted[] {
   const base = opts.refDate ?? today;
   const lines = text
@@ -174,6 +179,10 @@ export function extractEvents(text: string, today: string, opts: ExtractOptions 
   return out;
 
   function push(r: { start: string; end: string }, matched: string, i: number) {
+    if (opts.refDate) {
+      if (PAST_REF.test(lines[i])) return;
+      if ((Date.parse(r.start) - Date.parse(opts.refDate)) / 86_400_000 > NEWS_MAX_AHEAD_DAYS) return;
+    }
     const picked = pickTitle(lines, i, matched);
     const cancelled = CANCELLED.test(lines[i]) || CANCELLED.test(picked.title);
     const title = picked.title.replace(new RegExp(CANCELLED.source, "gi"), "").replace(/\s+/g, " ").trim();

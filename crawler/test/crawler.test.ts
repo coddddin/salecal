@@ -270,3 +270,49 @@ test("취소·연기 표시: 등록하지 않고, 이미 자동 등록된 같은
   assert.equal(s.created.length, 1); // Spring Sale만
   assert.match(store.data.sources[0].lastResult!, /날짜 2개 찾음 → 등록 1 .* 취소 처리 1/);
 });
+
+test("뉴스: 제목에 날짜가 없으면 원문 기사 본문에서 검색어 주변 문장으로 찾음", async () => {
+  const article = (outlet: string) => `<html><body><nav>메뉴 12.1~12.31 이벤트</nav><div id="articleBody">
+    ${outlet} 기자. 무신사가 겨울 정기 세일 무진장을 연다. 무진장은 12월 10일부터 21일까지 진행된다. 지난해 행사는 6월 1~7일이었다.
+    한편 다른 브랜드는 12월 1일부터 31일까지 할인한다.</div></body></html>`;
+  const pages: Record<string, string> = { "https://a.com/1": article("A"), "https://b.com/2": article("B") };
+  const opened: string[] = [];
+  const fetcher: Fetcher = {
+    get: async (u) => {
+      opened.push(u);
+      return pages[u];
+    },
+    allowed: async () => true,
+  };
+  const src: Source = { ...newsSrc, id: "msn", brandId: "musinsa", query: "무진장", eventName: "무진장" };
+  const store = new MemoryStore({ sources: [src], events: [], candidates: [], siteRequests: [], reports: {} });
+  await runCrawl(store, {
+    fetcher,
+    news: news([
+      { title: "무신사, 겨울 무진장 개최", link: "https://a.com/1", publisher: "a.com", date: "2026-12-03" },
+      { title: "무진장 블랙프라이데이 시작", link: "https://b.com/2", publisher: "b.com", date: "2026-12-03" },
+      { title: "무진장 화제", link: "https://news.google.com/rss/articles/x", publisher: "c.com", date: "2026-12-03" }, // 열 수 없는 링크
+    ]),
+  }, { today: "2026-12-03", now: "t" });
+  assert.deepEqual(opened.sort(), ["https://a.com/1", "https://b.com/2"]);
+  const e = store.data.events[0];
+  assert.deepEqual([e?.title, e?.start, e?.end], ["무진장", "2026-12-10", "2026-12-21"]); // 다른 브랜드 12/1~31, 메뉴 날짜는 무시
+  assert.match(store.data.sources[0].lastResult!, /본문 2건 열람/);
+});
+
+test("뉴스 결과 요약: 이미 끝난 기간은 따로 표시", async () => {
+  const store = emptyStore();
+  await runCrawl(store, { fetcher: okFetcher, news: news([{ title: "올영세일 11월 1일~7일 성료", publisher: "a.com", date: "2026-11-20" }]) }, { today: "2026-11-26", now: "t" });
+  assert.match(store.data.sources[0].lastResult!, /기간 0개 · 이미 끝난 기간 1개 제외/);
+});
+
+test("기사: 과거 행사 문장과 너무 먼 미래 날짜는 무시", () => {
+  const r = (t: string) => extractEvents(t, "2026-12-03", { refDate: "2026-12-03" }).map((x) => [x.start, x.end]);
+  assert.deepEqual(r("지난해 행사는 6월 1~7일이었다"), []);
+  assert.deepEqual(r("작년 무진장은 12월 9일부터 20일까지 열렸다"), []);
+  assert.deepEqual(r("지난 6월 1일부터 7일까지 진행된 여름 무진장"), []);
+  assert.deepEqual(r("내년 7월 1일부터 7일까지 여름 세일 예정"), []); // 120일 초과
+  assert.deepEqual(r("무진장은 12월 10일부터 21일까지 진행된다"), [["2026-12-10", "2026-12-21"]]);
+  // 공지 페이지(기사 날짜 없음)에는 적용하지 않음
+  assert.equal(extractEvents("Summer Sale | June 24 - July 8, 2027", "2026-12-03").length, 1);
+});
