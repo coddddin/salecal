@@ -75,6 +75,25 @@ service cloud.firestore {
       allow read, write: if request.auth != null && request.auth.uid == uid;
     }
 
+    // 개인 캘린더 피드 (문서 ID = 추측할 수 없는 비밀 토큰).
+    // 서버의 /api/calendar.ics?feed=<토큰> 이 로그인 없이 문서 하나만 읽는다. 목록 조회는 금지.
+    // 쓰기는 문서의 uid가 본인인 로그인 사용자만.
+    function validFeed() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['uid', 'brands', 'alarmDays', 'updatedAt'])
+        && d.uid == request.auth.uid
+        && d.brands is list && d.brands.size() <= 100
+        && d.alarmDays in [0, 1, 3]
+        && d.updatedAt == request.time;
+    }
+    match /feeds/{token} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if request.auth != null && token.size() >= 24 && validFeed();
+      allow update: if request.auth != null && resource.data.uid == request.auth.uid && validFeed();
+      allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
+    }
+
     // 사용자 제보: 로그인 사용자가 본인 이름으로 생성만 가능
     match /reports/{id} {
       allow create: if request.auth != null && request.resource.data.uid == request.auth.uid;
