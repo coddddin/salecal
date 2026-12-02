@@ -180,6 +180,7 @@ export function SaleCalendar({ events, today, isSample }: { events: SaleEvent[];
         </div>
 
         {view === "month" ? (
+          <>
           <MonthView
             month={month}
             today={today}
@@ -187,6 +188,8 @@ export function SaleCalendar({ events, today, isSample }: { events: SaleEvent[];
             onSelect={(event) => setSheet({ kind: "event", event })}
             onSelectDay={(day) => setSheet({ kind: "day", day, events: visible.filter((e) => e.start <= day && e.end >= day) })}
           />
+          <Legend />
+          </>
         ) : (
           <ListView today={today} events={visible} onSelect={(event) => setSheet({ kind: "event", event })} />
         )}
@@ -200,6 +203,22 @@ export function SaleCalendar({ events, today, isSample }: { events: SaleEvent[];
           {filterPanel}
         </SheetContent>
       </Sheet>
+    </div>
+  );
+}
+
+function Legend() {
+  return (
+    <div className="mt-3 flex flex-col gap-1 px-1 text-xs text-muted">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <span className="flex items-center gap-1.5">
+          <span className="h-3.5 w-7 rounded-sm border-l-[3px] border-l-accent bg-accent/15" aria-hidden /> 확정
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="h-3.5 w-7 rounded-sm bg-accent/15 outline-1 -outline-offset-1 outline-dashed outline-accent/70" aria-hidden /> 예상
+        </span>
+      </div>
+      <p>예상 일정은 과거 패턴 기반이며 발표되면 확정으로 바뀌어요</p>
     </div>
   );
 }

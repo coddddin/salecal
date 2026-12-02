@@ -5,6 +5,7 @@ import { ArrowLeft, Copy } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CandidatesTab } from "@/components/admin/candidates-tab";
+import { DiagnosticsTab, type RunInfo } from "@/components/admin/diagnostics-tab";
 import { EventsTab } from "@/components/admin/events-tab";
 import { RequestsTab } from "@/components/admin/requests-tab";
 import { SourcesTab } from "@/components/admin/sources-tab";
@@ -73,17 +74,9 @@ function NotAdmin({ uid }: { uid: string }) {
 }
 
 
-type Tab = "events" | "candidates" | "sources" | "requests";
+type Tab = "events" | "candidates" | "sources" | "diagnostics" | "requests";
 
-interface LastRun {
-  at: string;
-  created: string[];
-  confirmed: string[];
-  predicted?: string[];
-  corrected?: string[];
-  candidates: number;
-  sources: { id: string; status: string }[];
-}
+type LastRun = RunInfo;
 
 function AdminShell() {
   const db = useMemo(() => getFirestore(firebaseApp()!), []);
@@ -115,6 +108,7 @@ function AdminShell() {
     ["events", "일정"],
     ["candidates", `승인 대기${pending ? ` ${pending}` : ""}`],
     ["sources", "감시 사이트"],
+    ["diagnostics", "수집 진단"],
     ["requests", "사이트 요청"],
   ];
 
@@ -146,6 +140,7 @@ function AdminShell() {
       {tab === "events" && <EventsTab />}
       {tab === "candidates" && <CandidatesTab onCount={onCount} />}
       {tab === "sources" && <SourcesTab />}
+      {tab === "diagnostics" && <DiagnosticsTab lastRun={lastRun} />}
       {tab === "requests" && <RequestsTab />}
     </BrandsProvider>
   );

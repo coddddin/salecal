@@ -5,6 +5,7 @@ import { CATEGORY_LABEL } from "@/data/brands";
 import type { SaleEvent } from "@/data/types";
 import { daysLeft, daysUntil, phaseOf } from "@/lib/calendar";
 import { rangeLabel } from "@/lib/dates";
+import { evidenceOf } from "@/lib/evidence";
 import { cn } from "@/lib/utils";
 import { catVar } from "./shared";
 
@@ -54,7 +55,7 @@ export function EventCard({ event, today, onClick }: { event: SaleEvent; today: 
           · {brand && CATEGORY_LABEL[brand.category]}
         </span>
         <span className="mt-0.5 block truncate font-semibold">{event.title}</span>
-        <span className="mt-0.5 block text-xs text-muted">{rangeLabel(event.start, event.end)}</span>
+        <span className="mt-0.5 block text-xs text-muted">{rangeLabel(event.start, event.end)} · {evidenceOf(event).short}</span>
       </span>
       <span className="flex shrink-0 flex-col items-end gap-1.5">
         <TimingLabel event={event} today={today} />
