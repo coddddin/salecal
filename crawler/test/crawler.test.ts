@@ -8,7 +8,7 @@ import { htmlToText } from "../html";
 import { assertPublicUrl, isPublicIp } from "../net-guard";
 import { parseBingNewsRss, parseGoogleNewsRss, type NewsItem, type NewsSearch } from "../news";
 import { nearestWeekday, predictEvents } from "../patterns";
-import { clusterRanges, runCrawl } from "../pipeline";
+import { AGGREGATOR_DOMAINS, clusterRanges, isAggregator, runCrawl } from "../pipeline";
 import { addDays, diffDays } from "../../src/lib/dates";
 import { MemoryStore } from "../store";
 
@@ -421,7 +421,7 @@ test("RSS 피드(커뮤니티): 피드 하나는 출처 1곳, 뉴스와 합쳐 2
   const s = await runCrawl(both, { fetcher, news: news([{ title: "올리브영, 내달 1~7일 올영세일", publisher: "news.example" }]) }, { today: "2026-11-26", now: "t" });
   assert.equal(s.created.length, 1);
   assert.deepEqual([both.data.events[0].start, both.data.events[0].end], ["2026-12-01", "2026-12-07"]);
-  assert.match(both.data.sources[1].lastResult!, /브랜드 합산 12\/01~12\/07 2곳 → 등록 1/);
+  assert.match(both.data.sources[1].lastResult!, /'올영세일' 합산 12\/01~12\/07 2곳 → 등록 1/);
 });
 
 test("백테스트: 기본 패턴이 2024~2026년 실제 일정을 ±7일 안으로 맞히는지", async () => {
@@ -483,4 +483,153 @@ test("기사: 'N일간'은 기간 길이, 결과 기사·과거형 문장은 무
   assert.deepEqual(r("이구위크는 9일부터 19일까지 진행됐다", "2026-12-01"), []);
   assert.deepEqual(r("9일부터 19일까지 진행된 이구위크에서 거래액 1749억", "2026-12-01"), []);
   assert.deepEqual(r("29CM, 이구위크 9~19일 거래액 역대 최대", "2026-12-01"), []);
+});
+
+test("중계 사이트(msn 등)는 독립 언론사로 세지 않음", async () => {
+  assert.ok(isAggregator("msn.com") && isAggregator("www.msn.com") && isAggregator("kr.msn.com"));
+  assert.ok(isAggregator("n.news.naver.com") && isAggregator("v.daum.net") && isAggregator("news.google.com"));
+  assert.ok(!isAggregator("edaily.co.kr") && !isAggregator("notmsn.com"));
+  assert.ok(AGGREGATOR_DOMAINS.includes("msn.com"));
+
+  const store = emptyStore();
+  const s = await runCrawl(store, {
+    fetcher: okFetcher,
+    news: news([
+      { title: "올영세일 내달 1~7일", publisher: "edaily.co.kr" },
+      { title: "올영세일 내달 1~7일", publisher: "msn.com" }, // 이데일리 기사를 옮겨 실음
+      { title: "올영세일 내달 1~7일", publisher: "v.daum.net" },
+    ]),
+  }, { today: "2026-11-26", now: "t" });
+  assert.equal(s.created.length, 0);
+  assert.equal(store.data.candidates[0].reason, "언론 1곳만 보도");
+  assert.match(store.data.sources[0].lastResult!, /기사 3건 \(중계 사이트 2건 제외\) → 최근·검색어 일치 1건/);
+});
+
+const queryNews = (byQuery: Record<string, Partial<NewsItem>[]>): NewsSearch => ({
+  search: async (q) => (byQuery[q] ?? []).map((i, k) => ({ title: "", description: "", link: `https://n/${q}/${k}`, publisher: `p${k}`, date: "2026-11-25", ...i })),
+});
+const T2 = { today: "2026-12-02", now: "2026-12-02T00:00:00Z" };
+
+test("뉴스: 같은 브랜드의 다른 행사는 따로 합산 (컬리푸드페스타 ≠ 컬리뷰티페스타)", async () => {
+  const k = (id: string, q: string): Source => ({ id, brandId: "kurly", kind: "news", url: "https://www.kurly.com", query: q, eventName: q, official: false, enabled: true });
+  const store = new MemoryStore({ sources: [k("food", "컬리푸드페스타"), k("beauty", "컬리뷰티페스타")], events: [], candidates: [], siteRequests: [], reports: {} });
+  const s = await runCrawl(store, {
+    fetcher: okFetcher,
+    news: queryNews({
+      컬리푸드페스타: [
+        { title: "컬리푸드페스타 12월 10일~15일 개최", publisher: "a.com", date: "2026-11-27" },
+        { title: "컬리푸드페스타 12월 10일~15일 개최", publisher: "b.com", date: "2026-11-28" },
+      ],
+      컬리뷰티페스타: [
+        { title: "컬리뷰티페스타 12월 20일부터 26일까지", publisher: "c.com" },
+        { title: "컬리뷰티페스타 12월 20일부터 26일까지", publisher: "d.com" },
+      ],
+    }),
+  }, T2);
+  assert.equal(s.created.length, 2);
+  assert.equal(s.candidates, 0);
+  const byTitle = Object.fromEntries(store.data.events.map((e) => [e.title, e]));
+  assert.deepEqual([byTitle["컬리푸드페스타"].start, byTitle["컬리푸드페스타"].end], ["2026-12-10", "2026-12-15"]);
+  assert.deepEqual([byTitle["컬리뷰티페스타"].start, byTitle["컬리뷰티페스타"].end], ["2026-12-20", "2026-12-26"]);
+  assert.deepEqual([byTitle["컬리푸드페스타"].basis, byTitle["컬리푸드페스타"].evidenceDate], ["news", "2026-11-28"]); // 가장 최근 기사 날짜
+  assert.match(store.data.sources[0].lastResult!, /'컬리푸드페스타' 합산 12\/10~12\/15 2곳 → 등록 1/);
+  assert.match(store.data.sources[1].lastResult!, /'컬리뷰티페스타' 합산 12\/20~12\/26 2곳 → 등록 1/);
+});
+
+/** 예전 방식으로 뉴스 합의로 자동 등록된 일정 (basis 없음, 요약이 "[언론사] 제목") */
+const legacyNews = (p: Partial<SaleEvent>) =>
+  ev({ status: "confirmed", origin: "auto", summary: "[a.com, b.com] 기사 제목", verifiedAt: "2026-11-30T03:00:00Z", ...p });
+const iguSrc: Source = { id: "igu", brandId: "29cm", kind: "news", url: "https://www.29cm.co.kr", query: "이구위크", eventName: "이구위크", official: false, enabled: true };
+const iguNews = news([
+  { title: "29CM, 11월 9일부터 19일까지 이구위크 진행", publisher: "a.com", date: "2026-11-08" },
+  { title: "29CM, 11월 9일부터 19일까지 이구위크 진행", publisher: "b.com", date: "2026-11-08" },
+]);
+
+test("자기 교정: 최근 기사가 더는 뒷받침하지 않는 뉴스 일정은 '근거 없음'으로 숨기고, 신고 집계가 되살리지 않음", async () => {
+  const wrong = legacyNews({ id: "wrong", brandId: "29cm", title: "이구위크", start: "2026-12-09", end: "2026-12-19" });
+  const store = new MemoryStore({ sources: [iguSrc], events: [wrong], candidates: [], siteRequests: [], reports: {} });
+  const s = await runCrawl(store, { fetcher: okFetcher, news: iguNews }, T2);
+  assert.deepEqual(s.hidden, ["wrong"]);
+  const e = store.data.events[0];
+  assert.deepEqual([e.hidden, e.hiddenReason], [true, "unsupported"]); // 신고 0건이어도 집계 단계가 되돌리지 않음
+  assert.match(store.data.sources[0].lastResult!, /근거 사라져 숨김 1/);
+  // 다음 실행에서도 그대로
+  await runCrawl(store, { fetcher: okFetcher, news: iguNews }, { ...T2, now: "2026-12-02T09:00:00Z" });
+  assert.deepEqual([e.hidden, e.hiddenReason], [true, "unsupported"]);
+});
+
+test("자기 교정: 근거가 오래됐거나, 이미 시작했거나, 공식 페이지 근거면 숨기지 않음", async () => {
+  const store = new MemoryStore({
+    sources: [iguSrc],
+    events: [
+      legacyNews({ id: "old", brandId: "29cm", title: "이구위크", start: "2026-12-09", end: "2026-12-19", verifiedAt: "2026-10-30T00:00:00Z" }),
+      legacyNews({ id: "aged", brandId: "29cm", title: "이구위크", start: "2026-12-20", end: "2026-12-25", basis: "news", evidenceDate: "2026-11-01" }),
+      legacyNews({ id: "started", brandId: "29cm", title: "이구위크", start: "2026-12-01", end: "2026-12-08" }),
+      legacyNews({ id: "page", brandId: "29cm", title: "이구위크", start: "2026-12-27", end: "2026-12-30", summary: "이구위크 12.27~12.30" }),
+    ],
+    candidates: [],
+    siteRequests: [],
+    reports: {},
+  });
+  const s = await runCrawl(store, { fetcher: okFetcher, news: iguNews }, T2);
+  assert.deepEqual(s.hidden, []);
+  assert.ok(store.data.events.every((e) => !e.hidden));
+});
+
+test("자기 교정: 가까운 믿을 만한 보도가 있으면 날짜를 고치고 후보를 만들지 않음 (11/29~12/7 → 11/29~12/5)", async () => {
+  const oy = legacyNews({ id: "oy", start: "2026-11-29", end: "2026-12-07" });
+  const store = emptyStore([oy]);
+  const s = await runCrawl(store, {
+    fetcher: okFetcher,
+    news: news([
+      { title: "닥터지, 29일부터 7일간 12월 올영세일 참가", publisher: "a.com", date: "2026-11-27" },
+      { title: "닥터지, 29일부터 7일간 12월 올영세일 참가", publisher: "b.com", date: "2026-11-27" },
+    ]),
+  }, T2);
+  assert.deepEqual(s.corrected, ["oy"]);
+  assert.equal(s.created.length + s.candidates, 0);
+  assert.equal(store.data.candidates.length, 0);
+  const e = store.data.events[0];
+  assert.deepEqual([e.start, e.end, e.status, e.hidden, e.basis, e.evidenceDate], ["2026-11-29", "2026-12-05", "confirmed", undefined, "news", "2026-11-27"]);
+  assert.equal(e.sourceUrl, "https://n/0");
+  assert.match(store.data.sources[0].lastResult!, /11\/29~12\/05 2곳 → 등록 0 · 확정 0 · 대기 0 · 유지 1 · 날짜 정정 1/);
+});
+
+test("자기 교정: 근거 없음으로 숨긴 일정은 믿을 만한 보도가 돌아오면 다시 보임 (날짜도 맞춤)", async () => {
+  const back = legacyNews({ id: "back", start: "2026-12-11", end: "2026-12-16", hidden: true, hiddenReason: "unsupported" });
+  const reported = legacyNews({ id: "rep", start: "2026-12-11", end: "2026-12-16", hidden: true, hiddenReason: "reports", reportCount: 3 });
+  const store = new MemoryStore({ sources: [newsSrc], events: [back, reported], candidates: [], siteRequests: [], reports: { rep: 3 } });
+  const s = await runCrawl(store, {
+    fetcher: okFetcher,
+    news: news([
+      { title: "올영세일 12월 10일~16일", publisher: "a.com" },
+      { title: "올영세일 12월 10일~16일", publisher: "b.com" },
+    ]),
+  }, T2);
+  assert.deepEqual(s.corrected, ["back"]);
+  assert.equal(s.candidates + s.created.length, 0);
+  assert.deepEqual([back.hidden, back.start, back.end], [false, "2026-12-10", "2026-12-16"]);
+  assert.equal(reported.hidden, true); // 신고로 숨긴 건 그대로
+  assert.match(store.data.sources[0].lastResult!, /다시 보임 1/);
+});
+
+test("뉴스룸 따라가기 진단: 목록 링크 수·검색어 글 수·열람 수·날짜 수", async () => {
+  const run = async (list: string) => {
+    const fetcher: Fetcher = {
+      get: async (u) =>
+        u === "https://newsroom.example/list"
+          ? list
+          : `<html><head><meta property="article:published_time" content="2027-06-11T09:00:00+09:00"></head><body><div id="articleBody">무진장을 15일부터 25일까지 진행한다.</div></body></html>`,
+      allowed: async () => true,
+    };
+    const src: Source = { id: "nr", brandId: "musinsa", url: "https://newsroom.example/list", official: true, enabled: true, follow: true, query: "무진장", eventName: "무진장" };
+    const store = new MemoryStore({ sources: [src], events: [], candidates: [], siteRequests: [], reports: {} });
+    await runCrawl(store, { fetcher, news: { search: async () => [] } }, { today: "2027-06-12", now: "t" });
+    return store.data.sources[0].lastResult!;
+  };
+  assert.equal(
+    await run(`<a href="/n/1">무진장 여름 개최</a><a href="/n/2">신상품</a><a href="/n/3">채용</a>`),
+    "목록 링크 3개 중 '무진장' 글 1개 → 열람 1개 → 날짜 1개 → 등록 1 · 확정 0 · 대기 0",
+  );
+  assert.equal(await run(`<a href="/n/2">신상품</a><a href="/n/3">채용</a>`), "목록 링크 2개 중 '무진장' 글 0개 → 열람 0개 → 날짜 0개 → 등록 0 · 확정 0 · 대기 0");
 });
