@@ -75,7 +75,7 @@ export function SaleCalendar({ events, today, isSample }: { events: SaleEvent[];
   return (
     <div className="mx-auto flex min-h-screen max-w-[1400px]">
       {/* 사이드바 (데스크톱) */}
-      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col gap-6 overflow-y-auto border-r px-3 py-5 lg:flex">
+      <aside className="scroll-quiet sticky top-0 hidden h-screen w-64 shrink-0 flex-col gap-6 overflow-y-auto border-r px-3 py-5 lg:flex">
         <Logo />
         {filterPanel}
         <div className="mt-auto border-t px-2 pt-4">
