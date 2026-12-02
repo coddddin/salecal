@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-02T11:36:12.217Z",
+  "at": "2026-12-02T11:40:33.463Z",
   "sources": [
     {
       "brand": "11st",
@@ -7,7 +7,7 @@
       "target": "그랜드십일절",
       "enabled": true,
       "status": "collected",
-      "result": "기사 67건 → 최근·검색어 일치 17건 (본문 5건 열람) → 기간 0개 · 이미 끝난 기간 2개 제외 → 브랜드 합산 기간 없음"
+      "result": "기사 12건 → 최근·검색어 일치 7건 (본문 6건 열람) → 기간 0개 · 이미 끝난 기간 2개 제외 → 브랜드 합산 기간 없음"
     },
     {
       "brand": "29cm",
@@ -15,7 +15,7 @@
       "target": "이구위크",
       "enabled": true,
       "status": "collected",
-      "result": "기사 64건 → 최근·검색어 일치 24건 (본문 4건 열람) → 기간 1개 · 이미 끝난 기간 1개 제외 → 브랜드 합산 12/09~12/19 3곳 → 등록 1 · 확정 0 · 대기 0"
+      "result": "기사 109건 → 최근·검색어 일치 35건 (본문 7건 열람) → 기간 0개 · 이미 끝난 기간 1개 제외 → 브랜드 합산 기간 없음"
     },
     {
       "brand": "29cm",
@@ -39,23 +39,23 @@
       "target": "쿠패세",
       "enabled": true,
       "status": "collected",
-      "result": "기사 35건 → 최근·검색어 일치 0건 → 기간 0개 → 브랜드 합산 기간 없음"
+      "result": "기사 9건 → 최근·검색어 일치 0건 → 기간 0개 → 브랜드 합산 기간 없음"
     },
     {
       "brand": "coupang",
       "kind": "newsroom",
       "target": "쿠가세",
       "enabled": true,
-      "status": "error: HTTP 403",
-      "result": "HTTP 403"
+      "status": "changed",
+      "result": "날짜 0개 찾음 → 등록 0 · 확정 0 · 대기 0"
     },
     {
       "brand": "coupang",
       "kind": "newsroom",
       "target": "쿠패세",
       "enabled": true,
-      "status": "changed",
-      "result": "날짜 0개 찾음 → 등록 0 · 확정 0 · 대기 0"
+      "status": "error: HTTP 403",
+      "result": "HTTP 403"
     },
     {
       "brand": "gmarket",
@@ -63,7 +63,7 @@
       "target": "빅스마일데이",
       "enabled": true,
       "status": "collected",
-      "result": "기사 109건 → 최근·검색어 일치 62건 (본문 3건 열람) → 기간 0개 · 이미 끝난 기간 1개 제외 → 브랜드 합산 기간 없음"
+      "result": "기사 110건 → 최근·검색어 일치 63건 (본문 3건 열람) → 기간 0개 · 이미 끝난 기간 1개 제외 → 브랜드 합산 기간 없음"
     },
     {
       "brand": "kurly",
@@ -71,7 +71,7 @@
       "target": "컬리푸드페스타",
       "enabled": true,
       "status": "collected",
-      "result": "기사 109건 → 최근·검색어 일치 21건 (본문 2건 열람) → 기간 1개 → 브랜드 합산 12/17~12/20 4곳 → 등록 1 · 확정 0 · 대기 0"
+      "result": "기사 109건 → 최근·검색어 일치 21건 (본문 2건 열람) → 기간 1개 → 브랜드 합산 12/17~12/20 4곳 → 등록 0 · 확정 0 · 대기 0 · 유지 1"
     },
     {
       "brand": "kurly",
@@ -79,7 +79,7 @@
       "target": "컬리뷰티페스타",
       "enabled": true,
       "status": "collected",
-      "result": "기사 70건 → 최근·검색어 일치 31건 (본문 7건 열람) → 기간 0개 · 이미 끝난 기간 1개 제외 → 브랜드 합산 12/17~12/20 4곳 → 등록 1 · 확정 0 · 대기 0"
+      "result": "기사 70건 → 최근·검색어 일치 31건 (본문 7건 열람) → 기간 0개 · 이미 끝난 기간 1개 제외 → 브랜드 합산 12/17~12/20 4곳 → 등록 0 · 확정 0 · 대기 0 · 유지 1"
     },
     {
       "brand": "musinsa",
@@ -111,7 +111,7 @@
       "target": "올영세일",
       "enabled": true,
       "status": "collected",
-      "result": "기사 107건 → 최근·검색어 일치 56건 (본문 6건 열람) → 기간 2개 → 브랜드 합산 11/29~12/07 2곳 → 등록 1 · 확정 0 · 대기 0"
+      "result": "기사 107건 → 최근·검색어 일치 73건 (본문 6건 열람) → 기간 1개 → 브랜드 합산 11/29~12/05 2곳 → 등록 0 · 확정 0 · 대기 1"
     },
     {
       "brand": "steam",
@@ -122,50 +122,14 @@
       "result": "날짜 6개 찾음 → 등록 0 · 확정 0 · 대기 0 · 유지 3 · 제외 2"
     }
   ],
-  "created": [
-    "vCPPf1JYPTNNB6raXO3E",
-    "9EpCPAiXbE9SXDWhOXk9",
-    "PzCrFKrauNQq2v5k66v1"
-  ],
+  "created": [],
   "confirmed": [],
-  "predicted": [
-    "ZrwKBFSKNBGmza98pK6G",
-    "40yJk1fOnNI8hBeJFS5o",
-    "DzCdR1QmHTJnvlcBtyYD"
-  ],
-  "candidates": 0,
+  "predicted": [],
+  "candidates": 1,
   "hidden": [],
   "siteRequests": [],
   "defaults": {
-    "added": [
-      "source:page|musinsa|무진장",
-      "source:page|29cm|이구위크",
-      "source:page|coupang|쿠가세",
-      "source:page|coupang|쿠패세",
-      "source:news|11st|그랜드십일절",
-      "source:news|coupang|쿠가세",
-      "source:news|coupang|쿠패세",
-      "source:news|kurly|컬리푸드페스타",
-      "source:news|kurly|컬리뷰티페스타",
-      "source:news|ohou|집요한세일",
-      "pattern:oliveyoung|올영데이",
-      "pattern:musinsa|무진장 여름",
-      "pattern:musinsa|무진장 겨울",
-      "pattern:29cm|이구위크 여름",
-      "pattern:29cm|이구위크 겨울",
-      "pattern:11st|그랜드십일절",
-      "pattern:11st|그랜드십일절 (5월)",
-      "pattern:gmarket|빅스마일데이 (5월)",
-      "pattern:gmarket|빅스마일데이",
-      "pattern:coupang|쿠가세",
-      "pattern:coupang|쿠패세",
-      "pattern:ohou|집요한세일 블랙프라이데이"
-    ],
-    "removed": [
-      "source:news|11st|십일절",
-      "source:page|coupang|https://www.coupang.com",
-      "source:page|ohou|https://ohou.se",
-      "source:page|kurly|https://www.kurly.com"
-    ]
+    "added": [],
+    "removed": []
   }
 }
