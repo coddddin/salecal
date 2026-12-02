@@ -56,6 +56,14 @@ export const DEFAULT_SOURCES: NewSource[] = [
   news("kurly", "https://www.kurly.com", "컬리푸드페스타"),
   news("kurly", "https://www.kurly.com", "컬리뷰티페스타"),
   news("ohou", "https://ohou.se", "집요한세일"),
+  news("ssg", "https://www.ssg.com", "쓱데이"),
+  news("lotteshopping", "https://www.lotteshopping.com", "롯데백화점 정기세일"),
+  news("hyundaidept", "https://www.ehyundai.com", "현대백화점 더 세일"),
+  news("ably", "https://a-bly.com", "에이블리 블랙프라이데이"),
+  news("amazon", "https://www.amazon.com", "프라임 빅 딜 데이"),
+  news("epic", "https://store.epicgames.com", "에픽게임즈 메가 세일"),
+  news("epic", "https://store.epicgames.com", "에픽게임즈 홀리데이 세일"),
+  news("playstation", "https://store.playstation.com", "데이즈 오브 플레이"),
 ];
 
 const p = (
@@ -70,6 +78,10 @@ const p = (
 
 const SUN = 0;
 const MON = 1;
+const TUE = 2;
+const WED = 3;
+const THU = 4;
+const FRI = 5;
 
 /**
  * 기본 반복 패턴 (2023~2026년 실제 일정 조사 결과, 출처는 각 sourceUrl).
@@ -99,4 +111,21 @@ export const DEFAULT_PATTERNS: Omit<Pattern, "id">[] = [
   p("coupang", "쿠패세", 6, 15, 7, "https://news.coupang.com/archives/63522/"),
   // 오늘의집 집요한세일 블랙프라이데이: 2025-11-17(월)~30, 2026-11-16(월)~30
   p("ohou", "집요한세일 블랙프라이데이", 11, 16, 15, "https://www.ftoday.co.kr/news/articleView.html?idxno=369777", MON),
+  // 쓱데이(신세계그룹): 2023-11-13~19, 2024-11-01~10, 2025-10-30~11-09, 2026-10-30~11-08 → 10월 30일 무렵, 10일간 (2023은 늦어 제외)
+  p("ssg", "쓱데이", 10, 30, 10, "https://www.ssg.com/hub/ssgday-2026-info"),
+  // 백화점 겨울 정기세일: 2024-11-15(금)~12/1, 2025-11-14(금)~, 2026-11-13(금)~29 → 11월 중순 금요일, 17일간 (롯데·현대 동일)
+  p("lotteshopping", "겨울 정기세일", 11, 14, 17, "https://zdnet.co.kr/view?no=20261110090057", FRI),
+  p("hyundaidept", "겨울 정기세일 (더 세일)", 11, 14, 17, "https://zdnet.co.kr/view?no=20261110090057", FRI),
+  // 롯데백화점 여름 정기세일: 2024-06-21(금)~07-07, 2025-06-27(금)~07-13, 2026-06-26(금)~07-12 → 6월 말 금요일, 17일간
+  p("lotteshopping", "여름 정기세일", 6, 24, 17, "https://www.heraldk.com/article/2026062315480279263", FRI),
+  // 에이블리 블랙프라이데이(에블프): 2024-11-18(월)~12/2, 2025-11-17(월)~12/3, 2026-11-16(월)~12/3 → 11월 셋째 주 월요일
+  p("ably", "에이블리 블랙프라이데이", 11, 17, 17, "https://www.wikitree.co.kr/articles/1174916", MON),
+  // 아마존 프라임 빅 딜 데이: 2023-10-10, 2024-10-08, 2025-10-07, 2026-10-06 (모두 화요일, 이틀간)
+  p("amazon", "프라임 빅 딜 데이", 10, 7, 2, "https://www.aboutamazon.com/md/news/retail/amazon-prime-big-deals-day-2026-when-october-6-7", TUE),
+  // 에픽게임즈 메가 세일: 2024-05-16, 2025-05-15, 2026-05-14 (모두 목요일, 약 4주)
+  p("epic", "에픽게임즈 메가 세일", 5, 15, 28, "https://store.epicgames.com/news/epic-games-store-mega-sale-2025", THU),
+  // 에픽게임즈 홀리데이 세일: 2024-12-12~2025-01-09, 2025-12-11~2026-01-08 (모두 목요일, 약 4주)
+  p("epic", "에픽게임즈 홀리데이 세일", 12, 11, 29, "https://store.epicgames.com/news/epic-games-store-holiday-sale-2024-buyers-guide", THU),
+  // 플레이스테이션 데이즈 오브 플레이: 2024-05-29, 2025-05-28~06-11, 2026-05-27~06-10 (모두 수요일, 15일간)
+  p("playstation", "데이즈 오브 플레이", 5, 28, 15, "https://blog.playstation.com/2025/05/27/celebrate-days-of-play-2025-starting-on-may-28/", WED),
 ];
