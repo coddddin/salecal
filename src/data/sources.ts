@@ -42,8 +42,8 @@ const newsroom = (brandId: string, url: string, query: string): NewSource => ({
  */
 export const DEFAULT_SOURCES: NewSource[] = [
   { brandId: "steam", url: "https://partner.steamgames.com/doc/marketing/upcoming_events?l=english", official: true, enabled: true },
-  newsroom("musinsa", MUSINSA_NEWSROOM_URL, "무진장"),
-  newsroom("29cm", MUSINSA_NEWSROOM_URL, "이구위크"),
+  { ...newsroom("musinsa", MUSINSA_NEWSROOM_URL, "무진장"), render: true }, // 목록이 자바스크립트로 그려짐
+  { ...newsroom("29cm", MUSINSA_NEWSROOM_URL, "이구위크"), render: true },
   newsroom("coupang", COUPANG_NEWSROOM_URL, "쿠가세"),
   newsroom("coupang", COUPANG_NEWSROOM_URL, "쿠패세"),
   news("oliveyoung", "https://www.oliveyoung.co.kr", "올영세일"),
