@@ -1,8 +1,12 @@
 {
 <<<<<<< Updated upstream
+<<<<<<< Updated upstream
   "at": "2026-12-04T11:19:28.267Z",
 =======
   "at": "2026-12-04T11:24:20.986Z",
+>>>>>>> Stashed changes
+=======
+  "at": "2026-12-04T11:28:46.880Z",
 >>>>>>> Stashed changes
   "sources": [
     {
@@ -24,7 +28,11 @@
       "enabled": true,
       "status": "collected",
 <<<<<<< Updated upstream
+<<<<<<< Updated upstream
       "result": "기사 110건(Google 100·Bing 12) (중계 사이트 6건 제외) → 최근·검색어 일치 28건 (본문 3건 열람) → 기간 0개 · 이미 끝난 기간 1개 제외 → '이구위크' 합산 기간 없음"
+=======
+      "result": "기사 110건(Google 100·Bing 12) (중계 사이트 6건 제외) → 최근·검색어 일치 29건 (본문 3건 열람) → 기간 0개 · 이미 끝난 기간 1개 제외 → '이구위크' 합산 기간 없음"
+>>>>>>> Stashed changes
 =======
       "result": "기사 110건(Google 100·Bing 12) (중계 사이트 6건 제외) → 최근·검색어 일치 29건 (본문 3건 열람) → 기간 0개 · 이미 끝난 기간 1개 제외 → '이구위크' 합산 기간 없음"
 >>>>>>> Stashed changes
@@ -44,9 +52,13 @@
       "enabled": true,
       "status": "collected",
 <<<<<<< Updated upstream
+<<<<<<< Updated upstream
       "result": "기사 10건(Bing 10, 실패: Google fetch failed) (중계 사이트 5건 제외) → 최근·검색어 일치 0건 → 기간 0개 → '에이블리 블랙프라이데이' 합산 기간 없음"
 =======
       "result": "기사 106건(Google 100·Bing 11) (중계 사이트 2건 제외) → 최근·검색어 일치 2건 (본문 1건 열람) → 기간 0개 → '에이블리 블랙프라이데이' 합산 기간 없음"
+>>>>>>> Stashed changes
+=======
+      "result": "기사 107건(Google 100·Bing 10) (중계 사이트 5건 제외) → 최근·검색어 일치 1건 → 기간 0개 → '에이블리 블랙프라이데이' 합산 기간 없음"
 >>>>>>> Stashed changes
     },
     {
@@ -64,9 +76,13 @@
       "enabled": true,
       "status": "collected",
 <<<<<<< Updated upstream
+<<<<<<< Updated upstream
       "result": "기사 108건(Google 100·Bing 11) (중계 사이트 2건 제외) → 최근·검색어 일치 0건 → 기간 0개 → '쿠가세' 합산 기간 없음"
 =======
       "result": "기사 100건(Google 100·Bing 0) → 최근·검색어 일치 0건 → 기간 0개 → '쿠가세' 합산 기간 없음"
+>>>>>>> Stashed changes
+=======
+      "result": "기사 59건(Google 48·Bing 12) (중계 사이트 2건 제외) → 최근·검색어 일치 0건 → 기간 0개 → '쿠가세' 합산 기간 없음"
 >>>>>>> Stashed changes
     },
     {
@@ -75,7 +91,11 @@
       "target": "쿠패세",
       "enabled": true,
       "status": "collected",
+<<<<<<< Updated upstream
       "result": "기사 21건(Google 21·Bing 0) → 최근·검색어 일치 0건 → 기간 0개 → '쿠패세' 합산 기간 없음"
+=======
+      "result": "기사 29건(Google 21·Bing 9) → 최근·검색어 일치 0건 → 기간 0개 → '쿠패세' 합산 기간 없음"
+>>>>>>> Stashed changes
     },
     {
       "brand": "coupang",
@@ -84,7 +104,11 @@
       "enabled": true,
       "status": "changed",
 <<<<<<< Updated upstream
+<<<<<<< Updated upstream
       "result": "목록 링크 33개 중 '쿠가세' 글 5개 → 열람 4개 (오래된 글 3개 제외) → 날짜 0개 → 등록 0 · 확정 0 · 대기 0"
+=======
+      "result": "목록 링크 33개 중 '쿠가세' 글 5개 → 열람 3개 (오래된 글 2개 제외) → 날짜 0개 → 등록 0 · 확정 0 · 대기 0"
+>>>>>>> Stashed changes
 =======
       "result": "목록 링크 33개 중 '쿠가세' 글 5개 → 열람 3개 (오래된 글 2개 제외) → 날짜 0개 → 등록 0 · 확정 0 · 대기 0"
 >>>>>>> Stashed changes
@@ -96,9 +120,13 @@
       "enabled": true,
       "status": "changed",
 <<<<<<< Updated upstream
+<<<<<<< Updated upstream
       "result": "목록 링크 32개 중 '쿠패세' 글 6개 → 열람 6개 (오래된 글 6개 제외) → 날짜 0개 → 등록 0 · 확정 0 · 대기 0"
 =======
       "result": "목록 링크 32개 중 '쿠패세' 글 6개 → 열람 4개 (오래된 글 4개 제외) → 날짜 0개 → 등록 0 · 확정 0 · 대기 0"
+>>>>>>> Stashed changes
+=======
+      "result": "목록 링크 32개 중 '쿠패세' 글 6개 → 열람 3개 (오래된 글 3개 제외) → 날짜 0개 → 등록 0 · 확정 0 · 대기 0"
 >>>>>>> Stashed changes
     },
     {
@@ -120,9 +148,13 @@
       "enabled": true,
       "status": "collected",
 <<<<<<< Updated upstream
+<<<<<<< Updated upstream
       "result": "기사 19건(Google 16·Bing 4) (중계 사이트 1건 제외) → 최근·검색어 일치 0건 → 기간 0개 → '에픽게임즈 홀리데이 세일' 합산 기간 없음"
 =======
       "result": "기사 18건(Google 16·Bing 3) (중계 사이트 1건 제외) → 최근·검색어 일치 0건 → 기간 0개 → '에픽게임즈 홀리데이 세일' 합산 기간 없음"
+>>>>>>> Stashed changes
+=======
+      "result": "기사 20건(Google 16·Bing 5) (중계 사이트 2건 제외) → 최근·검색어 일치 0건 → 기간 0개 → '에픽게임즈 홀리데이 세일' 합산 기간 없음"
 >>>>>>> Stashed changes
     },
     {
@@ -131,7 +163,11 @@
       "target": "빅스마일데이",
       "enabled": true,
       "status": "collected",
+<<<<<<< Updated upstream
       "result": "기사 100건(Google 100·Bing 0) → 최근·검색어 일치 34건 → 기간 0개 → '빅스마일데이' 합산 기간 없음"
+=======
+      "result": "기사 110건(Google 100·Bing 12) (중계 사이트 4건 제외) → 최근·검색어 일치 34건 (본문 1건 열람) → 기간 0개 → '빅스마일데이' 합산 기간 없음"
+>>>>>>> Stashed changes
     },
     {
       "brand": "hyundaidept",
@@ -140,9 +176,13 @@
       "enabled": true,
       "status": "collected",
 <<<<<<< Updated upstream
+<<<<<<< Updated upstream
       "result": "기사 105건(Google 100·Bing 9) (중계 사이트 5건 제외) → 최근·검색어 일치 0건 → 기간 0개 → '현대백화점 더 세일' 합산 기간 없음"
 =======
       "result": "기사 61건(Google 54·Bing 11) → 최근·검색어 일치 0건 → 기간 0개 → '현대백화점 더 세일' 합산 기간 없음"
+>>>>>>> Stashed changes
+=======
+      "result": "기사 61건(Google 55·Bing 9) (중계 사이트 5건 제외) → 최근·검색어 일치 0건 → 기간 0개 → '현대백화점 더 세일' 합산 기간 없음"
 >>>>>>> Stashed changes
     },
     {
@@ -151,7 +191,11 @@
       "target": "컬리푸드페스타",
       "enabled": true,
       "status": "collected",
+<<<<<<< Updated upstream
       "result": "기사 110건(Google 100·Bing 12) (중계 사이트 3건 제외) → 최근·검색어 일치 17건 (본문 2건 열람) → 기간 1개 → '컬리푸드페스타' 합산 12/17~12/20 4곳 → 등록 0 · 확정 0 · 대기 0 · 유지 1"
+=======
+      "result": "기사 109건(Google 100·Bing 12) (중계 사이트 3건 제외) → 최근·검색어 일치 17건 (본문 2건 열람) → 기간 1개 → '컬리푸드페스타' 합산 12/17~12/20 3곳 → 등록 0 · 확정 0 · 대기 0 · 유지 1"
+>>>>>>> Stashed changes
     },
     {
       "brand": "kurly",
@@ -159,7 +203,7 @@
       "target": "컬리뷰티페스타",
       "enabled": true,
       "status": "collected",
-      "result": "기사 68건(Google 60·Bing 12) (중계 사이트 1건 제외) → 최근·검색어 일치 30건 (본문 6건 열람) → 기간 0개 · 이미 끝난 기간 1개 제외 → '컬리뷰티페스타' 합산 기간 없음"
+      "result": "기사 108건(Google 100·Bing 12) (중계 사이트 3건 제외) → 최근·검색어 일치 88건 (본문 5건 열람) → 기간 0개 · 이미 끝난 기간 1개 제외 → '컬리뷰티페스타' 합산 기간 없음"
     },
     {
       "brand": "lotteshopping",
@@ -167,7 +211,11 @@
       "target": "롯데백화점 정기세일",
       "enabled": true,
       "status": "collected",
+<<<<<<< Updated upstream
       "result": "기사 100건(Google 100·Bing 0) (중계 사이트 1건 제외) → 최근·검색어 일치 0건 → 기간 0개 → '롯데백화점 정기세일' 합산 기간 없음"
+=======
+      "result": "기사 104건(Google 100·Bing 11) (중계 사이트 2건 제외) → 최근·검색어 일치 0건 → 기간 0개 → '롯데백화점 정기세일' 합산 기간 없음"
+>>>>>>> Stashed changes
     },
     {
       "brand": "musinsa",
@@ -176,9 +224,13 @@
       "enabled": true,
       "status": "collected",
 <<<<<<< Updated upstream
+<<<<<<< Updated upstream
       "result": "기사 92건(Google 91·Bing 2) (중계 사이트 1건 제외) → 최근·검색어 일치 53건 (본문 1건 열람) → 기간 0개 · 이미 끝난 기간 1개 제외 → '무진장' 합산 기간 없음"
 =======
       "result": "기사 100건(Google 100·Bing 0) → 최근·검색어 일치 94건 → 기간 0개 → '무진장' 합산 기간 없음"
+>>>>>>> Stashed changes
+=======
+      "result": "기사 105건(Google 100·Bing 12) (중계 사이트 2건 제외) → 최근·검색어 일치 97건 (본문 3건 열람) → 기간 0개 → '무진장' 합산 기간 없음"
 >>>>>>> Stashed changes
     },
     {
@@ -196,9 +248,13 @@
       "enabled": true,
       "status": "collected",
 <<<<<<< Updated upstream
+<<<<<<< Updated upstream
       "result": "기사 58건(Google 48·Bing 12) (중계 사이트 1건 제외) → 최근·검색어 일치 8건 → 기간 0개 · 이미 끝난 기간 1개 제외 → '집요한세일' 합산 기간 없음"
 =======
       "result": "기사 49건(Google 49·Bing 0) → 최근·검색어 일치 8건 → 기간 0개 · 이미 끝난 기간 1개 제외 → '집요한세일' 합산 기간 없음"
+>>>>>>> Stashed changes
+=======
+      "result": "기사 71건(Google 62·Bing 12) (중계 사이트 1건 제외) → 최근·검색어 일치 8건 → 기간 0개 · 이미 끝난 기간 1개 제외 → '집요한세일' 합산 기간 없음"
 >>>>>>> Stashed changes
     },
     {
@@ -208,7 +264,11 @@
       "enabled": true,
       "status": "collected",
 <<<<<<< Updated upstream
+<<<<<<< Updated upstream
       "result": "기사 107건(Google 100·Bing 12) (중계 사이트 2건 제외) → 최근·검색어 일치 66건 (본문 4건 열람) → 기간 1개 → '올영세일' 합산 11/29~12/05 1곳 → 등록 0 · 확정 0 · 대기 0 · 유지 1"
+=======
+      "result": "기사 106건(Google 100·Bing 12) (중계 사이트 5건 제외) → 최근·검색어 일치 49건 → 기간 1개 → '올영세일' 합산 11/29~12/05 1곳 → 등록 0 · 확정 0 · 대기 0 · 유지 1"
+>>>>>>> Stashed changes
 =======
       "result": "기사 106건(Google 100·Bing 12) (중계 사이트 5건 제외) → 최근·검색어 일치 49건 → 기간 1개 → '올영세일' 합산 11/29~12/05 1곳 → 등록 0 · 확정 0 · 대기 0 · 유지 1"
 >>>>>>> Stashed changes
@@ -218,8 +278,8 @@
       "kind": "newsroom",
       "target": "올영세일",
       "enabled": true,
-      "status": "error: page.goto: Timeout 30000ms exceeded.\nCall log:\n  - navigating to \"https://cjnews",
-      "result": "page.goto: Timeout 30000ms exceeded.\nCall log:\n  - navigating to \"https://cjnews.cj.net/?s=%EC%98%AC%EC%98%81%EC%84%B8%EC%9D%BC\", waiting until \"domcontentloaded\"\n"
+      "status": "robots-blocked",
+      "result": "robots.txt가 수집을 막음"
     },
     {
       "brand": "playstation",
@@ -240,9 +300,13 @@
       "enabled": true,
       "status": "collected",
 <<<<<<< Updated upstream
+<<<<<<< Updated upstream
       "result": "기사 111건(Google 100·Bing 12) (중계 사이트 2건 제외) → 최근·검색어 일치 32건 → 기간 0개 → '쓱데이' 합산 기간 없음"
 =======
       "result": "기사 60건(Google 61·Bing 0) → 최근·검색어 일치 2건 → 기간 0개 → '쓱데이' 합산 기간 없음"
+>>>>>>> Stashed changes
+=======
+      "result": "기사 111건(Google 100·Bing 12) (중계 사이트 2건 제외) → 최근·검색어 일치 31건 → 기간 0개 → '쓱데이' 합산 기간 없음"
 >>>>>>> Stashed changes
     },
     {
