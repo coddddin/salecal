@@ -843,7 +843,21 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
               if (kind === "candidate") pending++;
               else if (kind === "skip") skipped++;
               else existing++;
-            } else existing++; // 이름이 다른 가까운 일정: 같은 행사를 다르게 부른 것일 수 있어 새로 만들지 않음
+            } else {
+              // 이름이 다른 가까운 일정: 같은 행사를 다르게 부른 것인지, 바로 옆에 열리는 별개 행사인지 자동으로는 모른다.
+              // 조용히 버리지 않고 승인 대기로 보낸다. 기존 일정과 연결하지 않으므로 승인하면 '새 일정'으로 등록되고
+              // 기존 일정 제목을 덮어쓰지 않는다.
+              const kind = await apply(
+                x,
+                { kind: "candidate", reason: `새 행사 발견 · 기존 '${related.title}'과 기간이 가까움 (언론 ${n}곳)` },
+                g.first.src,
+                g.first.item.link,
+                "news",
+                g.latest,
+              );
+              if (kind === "candidate") pending++;
+              existing++;
+            }
             continue;
           }
           // 신고·취소 등으로 숨긴 같은 이름 일정은 되살리지 않는다

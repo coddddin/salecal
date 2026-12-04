@@ -166,7 +166,7 @@ test("새 행사 찾기: 1곳만 보도 → 승인 대기 '새 행사 발견 (�
   assert.match(store.data.sources[0].lastResult!, /→ 등록 0 · 대기 1 · 기존 일정 근거 0$/);
 });
 
-test("새 행사 찾기: 가까운 기존 일정이 있으면 이름이 달라도 중복 등록하지 않음", async () => {
+test("새 행사 찾기: 가까운 기존 일정과 이름이 다르면 바로 등록하지 않고 승인 대기 (기존 일정은 그대로)", async () => {
   const store = storeWith([ev({ id: "bsd", title: "빅스마일데이", start: "2026-11-30", end: "2026-12-05", origin: "manual" })]);
   const s = await runCrawl(
     store,
@@ -181,8 +181,13 @@ test("새 행사 찾기: 가까운 기존 일정이 있으면 이름이 달라�
   );
   assert.equal(store.data.events.length, 1);
   assert.equal(store.data.events[0].title, "빅스마일데이"); // 건드리지 않음
-  assert.deepEqual([s.created, s.discovered, s.candidates], [[], [], 0]);
-  assert.match(store.data.sources[0].lastResult!, /등록 0 · 대기 0 · 기존 일정 근거 1$/);
+  // 바로 옆에 열리는 별개 행사일 수 있으니 버리지 않고 승인 대기로 (기존 일정과 연결하지 않음 → 승인하면 새 일정)
+  assert.deepEqual([s.created, s.discovered, s.candidates], [[], [], 1]);
+  const c = store.data.candidates[0];
+  assert.equal(c.title, "월첫세일");
+  assert.equal(c.relatedEventId, undefined);
+  assert.match(c.reason, /새 행사 발견 · 기존 '빅스마일데이'과 기간이 가까움/);
+  assert.match(store.data.sources[0].lastResult!, /등록 0 · 대기 1 · 기존 일정 근거 1$/);
 });
 
 test("새 행사 찾기: 같은 이름의 예상 일정은 언론 2곳이면 확정", async () => {
