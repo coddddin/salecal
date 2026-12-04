@@ -20,6 +20,9 @@ importers:
       firebase:
         specifier: ^13.4.0
         version: 13.4.0(@types/react@19.3.3)(next@16.4.6(@babel/core@7.29.16)(@opentelemetry/api@1.10.0)(@types/node@20.19.43)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
+      firebase-admin:
+        specifier: ^14.5.1
+        version: 14.5.1(@firebase/app-compat@0.5.23)(@firebase/app@0.16.7)
       lucide-react:
         specifier: ^1.85.0
         version: 1.85.0(@types/react@19.3.3)(react@19.3.0)
@@ -66,9 +69,6 @@ importers:
       eslint-config-next:
         specifier: 16.4.6
         version: 16.4.6(@typescript-eslint/parser@8.74.0(eslint@9.39.5(jiti@2.7.0))(typescript@5.9.3))(eslint@9.39.5(jiti@2.7.0))(typescript@5.9.3)
-      firebase-admin:
-        specifier: ^14.5.1
-        version: 14.5.1(@firebase/app-compat@0.5.23)(@firebase/app@0.16.7)
       playwright:
         specifier: ^1.65.2
         version: 1.65.2

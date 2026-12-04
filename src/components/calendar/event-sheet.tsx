@@ -1,17 +1,16 @@
 "use client";
 
 import { Bell, BellOff, CalendarPlus, ExternalLink } from "lucide-react";
-import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { useBrands } from "@/components/brands-context";
+import { LoginPopover } from "@/components/login-chooser";
 import { useSubscription } from "@/components/subscription-context";
 import { CATEGORY_LABEL } from "@/data/brands";
 import type { SaleEvent } from "@/data/types";
 import { label, rangeLabel } from "@/lib/dates";
 import { displayTitle } from "@/lib/display";
 import { evidenceOf } from "@/lib/evidence";
-import { signInWithGoogle } from "@/lib/use-auth";
 import { EventCard, StatusPill, TimingLabel } from "./event-card";
 import { ReportButton } from "./report-button";
 import { catVar } from "./shared";
@@ -137,22 +136,15 @@ function EventDetail({ event, today }: { event: SaleEvent; today: string }) {
 /** 이 브랜드 구독 켜기/끄기. 로그아웃 상태면 로그인부터. */
 function FollowButton({ brandId }: { brandId: string }) {
   const sub = useSubscription();
-  const [loginError, setLoginError] = useState<string | null>(null);
   const following = sub.isFollowing(brandId);
 
   if (!sub.user) {
     return (
-      <div className="flex flex-col">
-        <Button
-          variant="outline"
-          disabled={sub.authLoading}
-          title="로그인이 필요해요"
-          onClick={async () => setLoginError(await signInWithGoogle())}
-        >
+      <LoginPopover>
+        <Button variant="outline" disabled={sub.authLoading} title="로그인이 필요해요">
           <Bell /> 이 브랜드 알림 받기
         </Button>
-        {loginError && <p className="mt-1 text-xs text-rose-500">{loginError}</p>}
-      </div>
+      </LoginPopover>
     );
   }
 
