@@ -1,6 +1,7 @@
 {
 <<<<<<< Updated upstream
 <<<<<<< Updated upstream
+<<<<<<< Updated upstream
   "at": "2026-12-04T11:19:28.267Z",
 =======
   "at": "2026-12-04T11:24:20.986Z",
@@ -8,18 +9,33 @@
 =======
   "at": "2026-12-04T11:28:46.880Z",
 >>>>>>> Stashed changes
+=======
+  "at": "2026-12-04T11:33:07.365Z",
+>>>>>>> Stashed changes
   "sources": [
+    {
+      "brand": "11st",
+      "kind": "discover",
+      "target": "11번가 할인 행사",
+      "enabled": true,
+      "status": "collected",
+      "result": "기사 105건(Google 100·Bing 11) (중계 사이트 3건 제외) → 브랜드 언급 45건 → 행사 이름 4개 (월간 십일절 2곳, 싸이닉 메가위크 기획전 1곳, 산지 직송 김장재료 특가 1곳, …) → 등록 0 · 대기 0 · 기존 일정 근거 0"
+    },
     {
       "brand": "11st",
       "kind": "news",
       "target": "그랜드십일절",
       "enabled": true,
       "status": "collected",
-<<<<<<< Updated upstream
       "result": "기사 108건(Google 100·Bing 12) (중계 사이트 2건 제외) → 최근·검색어 일치 46건 (본문 3건 열람) → 기간 0개 · 이미 끝난 기간 2개 제외 → '그랜드십일절' 합산 기간 없음"
-=======
-      "result": "기사 100건(Google 100·Bing 0) → 최근·검색어 일치 43건 → 기간 0개 · 이미 끝난 기간 1개 제외 → '그랜드십일절' 합산 기간 없음"
->>>>>>> Stashed changes
+    },
+    {
+      "brand": "29cm",
+      "kind": "discover",
+      "target": "29CM 할인 행사",
+      "enabled": true,
+      "status": "collected",
+      "result": "기사 51건(Google 41·Bing 12) (중계 사이트 6건 제외) → 브랜드 언급 14건 → 행사 이름 1개 (겨울 이구위크 5곳) → 등록 0 · 대기 0 · 기존 일정 근거 0"
     },
     {
       "brand": "29cm",
@@ -29,12 +45,16 @@
       "status": "collected",
 <<<<<<< Updated upstream
 <<<<<<< Updated upstream
+<<<<<<< Updated upstream
       "result": "기사 110건(Google 100·Bing 12) (중계 사이트 6건 제외) → 최근·검색어 일치 28건 (본문 3건 열람) → 기간 0개 · 이미 끝난 기간 1개 제외 → '이구위크' 합산 기간 없음"
 =======
       "result": "기사 110건(Google 100·Bing 12) (중계 사이트 6건 제외) → 최근·검색어 일치 29건 (본문 3건 열람) → 기간 0개 · 이미 끝난 기간 1개 제외 → '이구위크' 합산 기간 없음"
 >>>>>>> Stashed changes
 =======
       "result": "기사 110건(Google 100·Bing 12) (중계 사이트 6건 제외) → 최근·검색어 일치 29건 (본문 3건 열람) → 기간 0개 · 이미 끝난 기간 1개 제외 → '이구위크' 합산 기간 없음"
+>>>>>>> Stashed changes
+=======
+      "result": "기사 62건(Google 51·Bing 12) (중계 사이트 6건 제외) → 최근·검색어 일치 18건 (본문 3건 열람) → 기간 0개 · 이미 끝난 기간 1개 제외 → '이구위크' 합산 기간 없음"
 >>>>>>> Stashed changes
     },
     {
@@ -47,10 +67,19 @@
     },
     {
       "brand": "ably",
+      "kind": "discover",
+      "target": "에이블리 할인 행사",
+      "enabled": true,
+      "status": "collected",
+      "result": "기사 59건(Google 51·Bing 9) (중계 사이트 4건 제외) → 브랜드 언급 6건 → 행사 이름 1개 (에블프 2곳) → 등록 0 · 대기 0 · 기존 일정 근거 0"
+    },
+    {
+      "brand": "ably",
       "kind": "news",
       "target": "에이블리 블랙프라이데이",
       "enabled": true,
       "status": "collected",
+<<<<<<< Updated upstream
 <<<<<<< Updated upstream
 <<<<<<< Updated upstream
       "result": "기사 10건(Bing 10, 실패: Google fetch failed) (중계 사이트 5건 제외) → 최근·검색어 일치 0건 → 기간 0개 → '에이블리 블랙프라이데이' 합산 기간 없음"
@@ -59,6 +88,9 @@
 >>>>>>> Stashed changes
 =======
       "result": "기사 107건(Google 100·Bing 10) (중계 사이트 5건 제외) → 최근·검색어 일치 1건 → 기간 0개 → '에이블리 블랙프라이데이' 합산 기간 없음"
+>>>>>>> Stashed changes
+=======
+      "result": "기사 63건(Google 55·Bing 10) (중계 사이트 5건 제외) → 최근·검색어 일치 0건 → 기간 0개 → '에이블리 블랙프라이데이' 합산 기간 없음"
 >>>>>>> Stashed changes
     },
     {
@@ -71,10 +103,19 @@
     },
     {
       "brand": "coupang",
+      "kind": "discover",
+      "target": "쿠팡 할인 행사",
+      "enabled": true,
+      "status": "collected",
+      "result": "기사 108건(Google 100·Bing 10) (중계 사이트 2건 제외) → 브랜드 언급 39건 (본문 3건 열람) → 행사 이름 5개 (메가뷰티쇼 10곳, 블랙생필품 위크 2곳, 연말 뷰티 대전 1곳, …) → 등록 0 · 대기 0 · 기존 일정 근거 0"
+    },
+    {
+      "brand": "coupang",
       "kind": "news",
       "target": "쿠가세",
       "enabled": true,
       "status": "collected",
+<<<<<<< Updated upstream
 <<<<<<< Updated upstream
 <<<<<<< Updated upstream
       "result": "기사 108건(Google 100·Bing 11) (중계 사이트 2건 제외) → 최근·검색어 일치 0건 → 기간 0개 → '쿠가세' 합산 기간 없음"
@@ -84,6 +125,9 @@
 =======
       "result": "기사 59건(Google 48·Bing 12) (중계 사이트 2건 제외) → 최근·검색어 일치 0건 → 기간 0개 → '쿠가세' 합산 기간 없음"
 >>>>>>> Stashed changes
+=======
+      "result": "기사 109건(Google 100·Bing 11) (중계 사이트 3건 제외) → 최근·검색어 일치 0건 → 기간 0개 → '쿠가세' 합산 기간 없음"
+>>>>>>> Stashed changes
     },
     {
       "brand": "coupang",
@@ -92,7 +136,11 @@
       "enabled": true,
       "status": "collected",
 <<<<<<< Updated upstream
+<<<<<<< Updated upstream
       "result": "기사 21건(Google 21·Bing 0) → 최근·검색어 일치 0건 → 기간 0개 → '쿠패세' 합산 기간 없음"
+=======
+      "result": "기사 29건(Google 21·Bing 9) → 최근·검색어 일치 0건 → 기간 0개 → '쿠패세' 합산 기간 없음"
+>>>>>>> Stashed changes
 =======
       "result": "기사 29건(Google 21·Bing 9) → 최근·검색어 일치 0건 → 기간 0개 → '쿠패세' 합산 기간 없음"
 >>>>>>> Stashed changes
@@ -105,7 +153,11 @@
       "status": "changed",
 <<<<<<< Updated upstream
 <<<<<<< Updated upstream
+<<<<<<< Updated upstream
       "result": "목록 링크 33개 중 '쿠가세' 글 5개 → 열람 4개 (오래된 글 3개 제외) → 날짜 0개 → 등록 0 · 확정 0 · 대기 0"
+=======
+      "result": "목록 링크 33개 중 '쿠가세' 글 5개 → 열람 3개 (오래된 글 2개 제외) → 날짜 0개 → 등록 0 · 확정 0 · 대기 0"
+>>>>>>> Stashed changes
 =======
       "result": "목록 링크 33개 중 '쿠가세' 글 5개 → 열람 3개 (오래된 글 2개 제외) → 날짜 0개 → 등록 0 · 확정 0 · 대기 0"
 >>>>>>> Stashed changes
@@ -118,6 +170,7 @@
       "kind": "newsroom",
       "target": "쿠패세",
       "enabled": true,
+<<<<<<< Updated upstream
       "status": "changed",
 <<<<<<< Updated upstream
 <<<<<<< Updated upstream
@@ -128,6 +181,10 @@
 =======
       "result": "목록 링크 32개 중 '쿠패세' 글 6개 → 열람 3개 (오래된 글 3개 제외) → 날짜 0개 → 등록 0 · 확정 0 · 대기 0"
 >>>>>>> Stashed changes
+=======
+      "status": "error: HTTP 403 (봇 차단 가능성: '브라우저로 열기'를 켜 보세요)",
+      "result": "HTTP 403 (봇 차단 가능성: '브라우저로 열기'를 켜 보세요)"
+>>>>>>> Stashed changes
     },
     {
       "brand": "epic",
@@ -135,11 +192,7 @@
       "target": "에픽게임즈 메가 세일",
       "enabled": true,
       "status": "collected",
-<<<<<<< Updated upstream
-      "result": "기사 86건(Google 84·Bing 3) (중계 사이트 1건 제외) → 최근·검색어 일치 0건 → 기간 0개 → '에픽게임즈 메가 세일' 합산 기간 없음"
-=======
-      "result": "기사 84건(Google 84·Bing 0) (중계 사이트 1건 제외) → 최근·검색어 일치 0건 → 기간 0개 → '에픽게임즈 메가 세일' 합산 기간 없음"
->>>>>>> Stashed changes
+      "result": "기사 42건(Google 39·Bing 3) → 최근·검색어 일치 0건 → 기간 0개 → '에픽게임즈 메가 세일' 합산 기간 없음"
     },
     {
       "brand": "epic",
@@ -149,12 +202,24 @@
       "status": "collected",
 <<<<<<< Updated upstream
 <<<<<<< Updated upstream
+<<<<<<< Updated upstream
       "result": "기사 19건(Google 16·Bing 4) (중계 사이트 1건 제외) → 최근·검색어 일치 0건 → 기간 0개 → '에픽게임즈 홀리데이 세일' 합산 기간 없음"
 =======
       "result": "기사 18건(Google 16·Bing 3) (중계 사이트 1건 제외) → 최근·검색어 일치 0건 → 기간 0개 → '에픽게임즈 홀리데이 세일' 합산 기간 없음"
 >>>>>>> Stashed changes
 =======
       "result": "기사 20건(Google 16·Bing 5) (중계 사이트 2건 제외) → 최근·검색어 일치 0건 → 기간 0개 → '에픽게임즈 홀리데이 세일' 합산 기간 없음"
+>>>>>>> Stashed changes
+=======
+      "result": "기사 19건(Google 16·Bing 4) (중계 사이트 1건 제외) → 최근·검색어 일치 0건 → 기간 0개 → '에픽게임즈 홀리데이 세일' 합산 기간 없음"
+    },
+    {
+      "brand": "gmarket",
+      "kind": "discover",
+      "target": "G마켓 할인 행사",
+      "enabled": true,
+      "status": "collected",
+      "result": "기사 77건(Google 68·Bing 11) (중계 사이트 3건 제외) → 브랜드 언급 18건 (본문 3건 열람) → 행사 이름 4개 (블랙프라이데이 4곳, 월첫세일 2곳, 빅스마일데이 1곳, …) → 등록 0 · 대기 0 · 기존 일정 근거 0"
 >>>>>>> Stashed changes
     },
     {
@@ -164,9 +229,21 @@
       "enabled": true,
       "status": "collected",
 <<<<<<< Updated upstream
+<<<<<<< Updated upstream
       "result": "기사 100건(Google 100·Bing 0) → 최근·검색어 일치 34건 → 기간 0개 → '빅스마일데이' 합산 기간 없음"
 =======
       "result": "기사 110건(Google 100·Bing 12) (중계 사이트 4건 제외) → 최근·검색어 일치 34건 (본문 1건 열람) → 기간 0개 → '빅스마일데이' 합산 기간 없음"
+>>>>>>> Stashed changes
+=======
+      "result": "기사 71건(Google 59·Bing 12) (중계 사이트 4건 제외) → 최근·검색어 일치 5건 (본문 1건 열람) → 기간 0개 → '빅스마일데이' 합산 기간 없음"
+    },
+    {
+      "brand": "hyundaidept",
+      "kind": "discover",
+      "target": "현대백화점 할인 행사",
+      "enabled": true,
+      "status": "collected",
+      "result": "기사 58건(Google 51·Bing 9) (중계 사이트 4건 제외) → 브랜드 언급 12건 → 행사 이름 1개 (더 세일 7곳) → 등록 0 · 대기 0 · 기존 일정 근거 0"
 >>>>>>> Stashed changes
     },
     {
@@ -177,12 +254,24 @@
       "status": "collected",
 <<<<<<< Updated upstream
 <<<<<<< Updated upstream
+<<<<<<< Updated upstream
       "result": "기사 105건(Google 100·Bing 9) (중계 사이트 5건 제외) → 최근·검색어 일치 0건 → 기간 0개 → '현대백화점 더 세일' 합산 기간 없음"
 =======
       "result": "기사 61건(Google 54·Bing 11) → 최근·검색어 일치 0건 → 기간 0개 → '현대백화점 더 세일' 합산 기간 없음"
 >>>>>>> Stashed changes
 =======
       "result": "기사 61건(Google 55·Bing 9) (중계 사이트 5건 제외) → 최근·검색어 일치 0건 → 기간 0개 → '현대백화점 더 세일' 합산 기간 없음"
+>>>>>>> Stashed changes
+=======
+      "result": "기사 105건(Google 100·Bing 9) (중계 사이트 5건 제외) → 최근·검색어 일치 0건 → 기간 0개 → '현대백화점 더 세일' 합산 기간 없음"
+    },
+    {
+      "brand": "kurly",
+      "kind": "discover",
+      "target": "컬리 할인 행사",
+      "enabled": true,
+      "status": "collected",
+      "result": "기사 109건(Google 100·Bing 11) (중계 사이트 3건 제외) → 브랜드 언급 12건 (본문 2건 열람) → 행사 이름 3개 (컬리뷰티페스타 3곳, 뷰티페스타 1곳, 홀리데이마켓 1곳) → 등록 0 · 대기 0 · 기존 일정 근거 0"
 >>>>>>> Stashed changes
     },
     {
@@ -192,9 +281,13 @@
       "enabled": true,
       "status": "collected",
 <<<<<<< Updated upstream
+<<<<<<< Updated upstream
       "result": "기사 110건(Google 100·Bing 12) (중계 사이트 3건 제외) → 최근·검색어 일치 17건 (본문 2건 열람) → 기간 1개 → '컬리푸드페스타' 합산 12/17~12/20 4곳 → 등록 0 · 확정 0 · 대기 0 · 유지 1"
 =======
       "result": "기사 109건(Google 100·Bing 12) (중계 사이트 3건 제외) → 최근·검색어 일치 17건 (본문 2건 열람) → 기간 1개 → '컬리푸드페스타' 합산 12/17~12/20 3곳 → 등록 0 · 확정 0 · 대기 0 · 유지 1"
+>>>>>>> Stashed changes
+=======
+      "result": "기사 111건(Google 100·Bing 12) (중계 사이트 3건 제외) → 최근·검색어 일치 18건 (본문 2건 열람) → 기간 1개 → '컬리푸드페스타' 합산 12/17~12/20 5곳 → 등록 0 · 확정 0 · 대기 0 · 유지 1"
 >>>>>>> Stashed changes
     },
     {
@@ -203,7 +296,19 @@
       "target": "컬리뷰티페스타",
       "enabled": true,
       "status": "collected",
+<<<<<<< Updated upstream
       "result": "기사 108건(Google 100·Bing 12) (중계 사이트 3건 제외) → 최근·검색어 일치 88건 (본문 5건 열람) → 기간 0개 · 이미 끝난 기간 1개 제외 → '컬리뷰티페스타' 합산 기간 없음"
+=======
+      "result": "기사 69건(Google 60·Bing 12) (중계 사이트 2건 제외) → 최근·검색어 일치 30건 (본문 6건 열람) → 기간 0개 · 이미 끝난 기간 1개 제외 → '컬리뷰티페스타' 합산 기간 없음"
+    },
+    {
+      "brand": "lotteshopping",
+      "kind": "discover",
+      "target": "롯데백화점 할인 행사",
+      "enabled": true,
+      "status": "collected",
+      "result": "기사 72건(Google 63·Bing 12) (중계 사이트 4건 제외) → 브랜드 언급 11건 (본문 1건 열람) → 행사 이름 2개 (연말 총결산 세일 1곳, 겨울 정기 세일 1곳) → 등록 0 · 대기 0 · 기존 일정 근거 0"
+>>>>>>> Stashed changes
     },
     {
       "brand": "lotteshopping",
@@ -212,9 +317,21 @@
       "enabled": true,
       "status": "collected",
 <<<<<<< Updated upstream
+<<<<<<< Updated upstream
       "result": "기사 100건(Google 100·Bing 0) (중계 사이트 1건 제외) → 최근·검색어 일치 0건 → 기간 0개 → '롯데백화점 정기세일' 합산 기간 없음"
 =======
       "result": "기사 104건(Google 100·Bing 11) (중계 사이트 2건 제외) → 최근·검색어 일치 0건 → 기간 0개 → '롯데백화점 정기세일' 합산 기간 없음"
+>>>>>>> Stashed changes
+=======
+      "result": "기사 67건(Google 57·Bing 11) (중계 사이트 7건 제외) → 최근·검색어 일치 0건 → 기간 0개 → '롯데백화점 정기세일' 합산 기간 없음"
+    },
+    {
+      "brand": "musinsa",
+      "kind": "discover",
+      "target": "무신사 할인 행사",
+      "enabled": true,
+      "status": "collected",
+      "result": "기사 108건(Google 100·Bing 12) (중계 사이트 5건 제외) → 브랜드 언급 100건 (본문 3건 열람) → 행사 이름 10개 (무진장 26 겨울 블프 7곳, 무진장 겨울 블프 5곳, 무진장 26 겨울 블랙프라이데이 4곳, …) → 등록 0 · 대기 0 · 기존 일정 근거 0"
 >>>>>>> Stashed changes
     },
     {
@@ -225,12 +342,16 @@
       "status": "collected",
 <<<<<<< Updated upstream
 <<<<<<< Updated upstream
+<<<<<<< Updated upstream
       "result": "기사 92건(Google 91·Bing 2) (중계 사이트 1건 제외) → 최근·검색어 일치 53건 (본문 1건 열람) → 기간 0개 · 이미 끝난 기간 1개 제외 → '무진장' 합산 기간 없음"
 =======
       "result": "기사 100건(Google 100·Bing 0) → 최근·검색어 일치 94건 → 기간 0개 → '무진장' 합산 기간 없음"
 >>>>>>> Stashed changes
 =======
       "result": "기사 105건(Google 100·Bing 12) (중계 사이트 2건 제외) → 최근·검색어 일치 97건 (본문 3건 열람) → 기간 0개 → '무진장' 합산 기간 없음"
+>>>>>>> Stashed changes
+=======
+      "result": "기사 107건(Google 100·Bing 12) (중계 사이트 5건 제외) → 최근·검색어 일치 96건 (본문 2건 열람) → 기간 0개 → '무진장' 합산 기간 없음"
 >>>>>>> Stashed changes
     },
     {
@@ -243,10 +364,19 @@
     },
     {
       "brand": "ohou",
+      "kind": "discover",
+      "target": "오늘의집 할인 행사",
+      "enabled": true,
+      "status": "collected",
+      "result": "기사 43건(Google 43·Bing 0) → 브랜드 언급 9건 → 행사 이름 4개 (집요한세일 블랙프라이데이 2곳, 블랙프라이데이 1곳, 집요한세일 1곳, …) → 등록 0 · 대기 0 · 기존 일정 근거 0"
+    },
+    {
+      "brand": "ohou",
       "kind": "news",
       "target": "집요한세일",
       "enabled": true,
       "status": "collected",
+<<<<<<< Updated upstream
 <<<<<<< Updated upstream
 <<<<<<< Updated upstream
       "result": "기사 58건(Google 48·Bing 12) (중계 사이트 1건 제외) → 최근·검색어 일치 8건 → 기간 0개 · 이미 끝난 기간 1개 제외 → '집요한세일' 합산 기간 없음"
@@ -255,6 +385,17 @@
 >>>>>>> Stashed changes
 =======
       "result": "기사 71건(Google 62·Bing 12) (중계 사이트 1건 제외) → 최근·검색어 일치 8건 → 기간 0개 · 이미 끝난 기간 1개 제외 → '집요한세일' 합산 기간 없음"
+>>>>>>> Stashed changes
+=======
+      "result": "기사 58건(Google 49·Bing 12) (중계 사이트 1건 제외) → 최근·검색어 일치 8건 → 기간 0개 · 이미 끝난 기간 1개 제외 → '집요한세일' 합산 기간 없음"
+    },
+    {
+      "brand": "oliveyoung",
+      "kind": "discover",
+      "target": "올리브영 할인 행사",
+      "enabled": true,
+      "status": "collected",
+      "result": "기사 108건(Google 100·Bing 9) (중계 사이트 4건 제외) → 브랜드 언급 19건 → 행사 이름 3개 (올영세일 2곳, 연말 뷰티 대전 1곳, 어워즈 공개하고 연말 세일 1곳) → 등록 0 · 대기 0 · 기존 일정 근거 1"
 >>>>>>> Stashed changes
     },
     {
@@ -265,12 +406,16 @@
       "status": "collected",
 <<<<<<< Updated upstream
 <<<<<<< Updated upstream
+<<<<<<< Updated upstream
       "result": "기사 107건(Google 100·Bing 12) (중계 사이트 2건 제외) → 최근·검색어 일치 66건 (본문 4건 열람) → 기간 1개 → '올영세일' 합산 11/29~12/05 1곳 → 등록 0 · 확정 0 · 대기 0 · 유지 1"
 =======
       "result": "기사 106건(Google 100·Bing 12) (중계 사이트 5건 제외) → 최근·검색어 일치 49건 → 기간 1개 → '올영세일' 합산 11/29~12/05 1곳 → 등록 0 · 확정 0 · 대기 0 · 유지 1"
 >>>>>>> Stashed changes
 =======
       "result": "기사 106건(Google 100·Bing 12) (중계 사이트 5건 제외) → 최근·검색어 일치 49건 → 기간 1개 → '올영세일' 합산 11/29~12/05 1곳 → 등록 0 · 확정 0 · 대기 0 · 유지 1"
+>>>>>>> Stashed changes
+=======
+      "result": "기사 107건(Google 100·Bing 12) (중계 사이트 5건 제외) → 최근·검색어 일치 54건 (본문 1건 열람) → 기간 1개 → '올영세일' 합산 11/29~12/05 2곳 → 등록 0 · 확정 0 · 대기 0 · 유지 1"
 >>>>>>> Stashed changes
     },
     {
@@ -287,11 +432,15 @@
       "target": "데이즈 오브 플레이",
       "enabled": true,
       "status": "collected",
-<<<<<<< Updated upstream
       "result": "기사 10건(Google 10·Bing 1) → 최근·검색어 일치 0건 → 기간 0개 → '데이즈 오브 플레이' 합산 기간 없음"
-=======
-      "result": "기사 39건(Google 39·Bing 1) → 최근·검색어 일치 0건 → 기간 0개 → '데이즈 오브 플레이' 합산 기간 없음"
->>>>>>> Stashed changes
+    },
+    {
+      "brand": "ssg",
+      "kind": "discover",
+      "target": "SSG닷컴 할인 행사",
+      "enabled": true,
+      "status": "collected",
+      "result": "기사 67건(Google 57·Bing 11) → 브랜드 언급 3건 (본문 3건 열람) → 행사 이름 1개 (윈터 패션 쓱세일 3곳) → 등록 0 · 대기 0 · 기존 일정 근거 0"
     },
     {
       "brand": "ssg",
@@ -301,12 +450,16 @@
       "status": "collected",
 <<<<<<< Updated upstream
 <<<<<<< Updated upstream
+<<<<<<< Updated upstream
       "result": "기사 111건(Google 100·Bing 12) (중계 사이트 2건 제외) → 최근·검색어 일치 32건 → 기간 0개 → '쓱데이' 합산 기간 없음"
 =======
       "result": "기사 60건(Google 61·Bing 0) → 최근·검색어 일치 2건 → 기간 0개 → '쓱데이' 합산 기간 없음"
 >>>>>>> Stashed changes
 =======
       "result": "기사 111건(Google 100·Bing 12) (중계 사이트 2건 제외) → 최근·검색어 일치 31건 → 기간 0개 → '쓱데이' 합산 기간 없음"
+>>>>>>> Stashed changes
+=======
+      "result": "기사 72건(Google 61·Bing 12) (중계 사이트 2건 제외) → 최근·검색어 일치 2건 → 기간 0개 → '쓱데이' 합산 기간 없음"
 >>>>>>> Stashed changes
     },
     {
@@ -325,8 +478,23 @@
   "candidates": 0,
   "hidden": [],
   "siteRequests": [],
+  "discovered": [],
+  "suggestedPatterns": [],
   "defaults": {
-    "added": [],
+    "added": [
+      "source:discover|oliveyoung|올리브영 할인 행사",
+      "source:discover|musinsa|무신사 할인 행사",
+      "source:discover|29cm|29CM 할인 행사",
+      "source:discover|coupang|쿠팡 할인 행사",
+      "source:discover|11st|11번가 할인 행사",
+      "source:discover|gmarket|G마켓 할인 행사",
+      "source:discover|ohou|오늘의집 할인 행사",
+      "source:discover|kurly|컬리 할인 행사",
+      "source:discover|ssg|SSG닷컴 할인 행사",
+      "source:discover|lotteshopping|롯데백화점 할인 행사",
+      "source:discover|hyundaidept|현대백화점 할인 행사",
+      "source:discover|ably|에이블리 할인 행사"
+    ],
     "removed": []
   }
 }
