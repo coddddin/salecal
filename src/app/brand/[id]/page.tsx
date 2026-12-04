@@ -131,7 +131,7 @@ export default async function BrandPage({ params }: PageProps<"/brand/[id]">) {
 
       <section aria-labelledby="upcoming" className="mt-8">
         <h2 id="upcoming" className="mb-3 text-lg font-bold">
-          올해 일정
+          다가오는 일정
         </h2>
         {upcoming.length === 0 ? (
           <p className="rounded-xl border border-dashed p-4 text-sm text-muted">등록된 앞으로의 일정이 없어요.</p>
