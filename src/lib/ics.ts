@@ -83,14 +83,16 @@ export function eventTitle(e: SaleEvent, names: Record<string, string>): string 
 
 export function vevent(e: SaleEvent, stamp: string, names: Record<string, string>, alarmDays?: AlarmDays): string[] {
   const title = eventTitle(e, names);
+  const summary = e.discount ? `${title} · ${e.discount}` : title;
+  const description = [e.discount ? `할인: ${e.discount}` : "", e.summary ?? "", `출처: ${e.sourceUrl}`].filter(Boolean).join("\n");
   return [
     "BEGIN:VEVENT",
     `UID:${e.id}@salecal`,
     `DTSTAMP:${stamp}`,
     `DTSTART;VALUE=DATE:${ymd(e.start)}`,
     `DTEND;VALUE=DATE:${ymd(addDays(e.end, 1))}`, // 종일 일정은 종료일 다음 날
-    `SUMMARY:${escapeText(title)}`,
-    `DESCRIPTION:${escapeText(`${e.summary ?? ""}\n출처: ${e.sourceUrl}`)}`,
+    `SUMMARY:${escapeText(summary)}`,
+    `DESCRIPTION:${escapeText(description)}`,
     `URL:${e.sourceUrl.replace(/[\r\n]/g, "")}`,
     "TRANSP:TRANSPARENT",
     ...(alarmDays === undefined ? [] : valarms(e, title, alarmDays).flat()),

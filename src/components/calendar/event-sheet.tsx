@@ -12,7 +12,7 @@ import { label, rangeLabel } from "@/lib/dates";
 import { displayTitle } from "@/lib/display";
 import { evidenceOf } from "@/lib/evidence";
 import { signInWithGoogle } from "@/lib/use-auth";
-import { EventCard, StatusPill, TimingLabel } from "./event-card";
+import { DiscountPill, EventCard, StatusPill, TimingLabel } from "./event-card";
 import { ReportButton } from "./report-button";
 import { catVar } from "./shared";
 
@@ -79,6 +79,13 @@ function EventDetail({ event, today }: { event: SaleEvent; today: string }) {
           <StatusPill event={event} />
         </div>
       </SheetDescription>
+
+      {event.discount && (
+        <p className="flex items-center gap-2 text-sm">
+          <span className="text-muted">할인</span>
+          <DiscountPill discount={event.discount} className="px-3 py-1 text-base" />
+        </p>
+      )}
 
       {event.summary && <p className="text-sm leading-relaxed text-muted">{event.summary}</p>}
 

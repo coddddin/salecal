@@ -8,10 +8,10 @@ import { useBrands } from "@/components/brands-context";
 import { CATEGORIES } from "@/data/brands";
 import type { SaleEvent } from "@/data/types";
 import { firebaseApp } from "@/lib/firebase";
-import { validateEvent, type EventDraft } from "@/lib/validate-event";
+import { DISCOUNT_MAX, validateEvent, type EventDraft } from "@/lib/validate-event";
 import { cn } from "@/lib/utils";
 
-const EMPTY: EventDraft = { brandId: "", title: "", start: "", end: "", status: "expected", summary: "", sourceUrl: "" };
+const EMPTY: EventDraft = { brandId: "", title: "", start: "", end: "", status: "expected", summary: "", discount: "", sourceUrl: "" };
 
 function toDraft(e: SaleEvent): EventDraft {
   return {
@@ -21,6 +21,7 @@ function toDraft(e: SaleEvent): EventDraft {
     end: e.end,
     status: e.status,
     summary: e.summary ?? "",
+    discount: e.discount ?? "",
     sourceUrl: e.sourceUrl,
   };
 }
@@ -78,6 +79,7 @@ function EventForm({ editing, onSaved }: { editing: SaleEvent | "new"; onSaved: 
         sourceUrl: draft.sourceUrl.trim(),
         verifiedAt: new Date().toISOString(),
         ...(draft.summary.trim() ? { summary: draft.summary.trim() } : {}),
+        ...(draft.discount.trim() ? { discount: draft.discount.trim() } : {}),
         ...(keepSample ? { sample: true } : {}),
       };
       if (isNew) await addDoc(collection(db, "events"), data);
@@ -157,6 +159,10 @@ function EventForm({ editing, onSaved }: { editing: SaleEvent | "new"; onSaved: 
 
       <Field label="출처 주소" error={shown.sourceUrl} hint="공지·이벤트 페이지 주소. 브랜드를 고르면 홈페이지가 먼저 들어가요.">
         <input className={inputCls(shown.sourceUrl)} value={draft.sourceUrl} onChange={(e) => set("sourceUrl", e.target.value)} placeholder="https://" inputMode="url" />
+      </Field>
+
+      <Field label="할인 정보 (선택)" error={shown.discount} hint="달력에 작게 보여요. 예: 최대 70%, 최대 80% · 장바구니 쿠폰 10%">
+        <input className={inputCls(shown.discount)} value={draft.discount} onChange={(e) => set("discount", e.target.value)} placeholder="최대 70%" maxLength={DISCOUNT_MAX + 20} />
       </Field>
 
       <Field label="설명 (선택)" error={shown.summary}>

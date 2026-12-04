@@ -7,9 +7,12 @@ export interface EventDraft {
   end: string;
   status: EventStatus;
   summary: string;
+  /** 할인 정보 한 줄 (선택). 예: "최대 70%" */
+  discount: string;
   sourceUrl: string;
 }
 
+export const DISCOUNT_MAX = 40;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** 필드별 오류 메시지. 비어 있으면 통과. */
@@ -29,5 +32,6 @@ export function validateEvent(d: EventDraft, brandIds: ReadonlySet<string>): Par
     e.sourceUrl = "http(s)로 시작하는 출처 주소를 넣어 주세요.";
   }
   if (d.summary.length > 200) e.summary = "200자 이내로 써 주세요.";
+  if (d.discount.trim().length > DISCOUNT_MAX) e.discount = `${DISCOUNT_MAX}자 이내로 써 주세요.`;
   return e;
 }

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { SaleEvent, Source } from "../src/data/types";
 import { addDays, diffDays } from "../src/lib/dates";
 import { classify, type Decision } from "./classify";
+import { extractDiscount } from "./discount";
 import { extractEvents, type Extracted } from "./extract";
 import type { Fetcher } from "./fetch";
 import { articleSnippets, countLinks, findEventLinks, findLinksByText, htmlToText, publishedDate } from "./html";
@@ -95,7 +96,27 @@ interface RangeGroup<T> {
   first: T;
   /** 이 기간을 보도한 가장 최근 기사 날짜 (YYYY-MM-DD) */
   latest?: string;
+  /** 이 기간을 뒷받침한 기사들에서 읽은 할인 정보 (기사마다 하나, 비어 있으면 생략) */
+  discounts?: string[];
 }
+
+/** 가장 많이 나온 값 (동률이면 먼저 나온 것). 없으면 undefined */
+export function mostFrequent(values: string[] | undefined): string | undefined {
+  const counts = new Map<string, number>();
+  for (const v of values ?? []) if (v) counts.set(v, (counts.get(v) ?? 0) + 1);
+  let best: string | undefined;
+  let bestN = 0;
+  for (const [v, n] of counts) {
+    if (n > bestN) {
+      best = v;
+      bestN = n;
+    }
+  }
+  return best;
+}
+
+/** 일정에 할인 정보를 써도 되는지: 비어 있거나 수집기가 넣은 값(origin auto)일 때만. 관리자가 입력한 값은 건드리지 않는다 */
+const canSetDiscount = (e: Pick<SaleEvent, "origin" | "discount">) => !e.discount || e.origin === "auto";
 
 /**
  * 근사 합의: 날짜가 조금씩 다른 보도를 하나로 묶고, 묶음 안에서 가장 많이 보도된 정확한 기간을 대표로 쓴다.
@@ -115,7 +136,8 @@ export function clusterRanges<T>(groups: RangeGroup<T>[]): RangeGroup<T>[] {
       const rep = members[0]; // 가장 많이 보도된 정확한 기간
       const publishers = new Set(members.flatMap((m) => [...m.publishers]));
       const latest = members.map((m) => m.latest ?? "").reduce((a, b) => (b > a ? b : a), "") || undefined;
-      return { start: rep.start, end: rep.end, publishers, first: rep.first, ...(latest ? { latest } : {}) };
+      const discounts = members.flatMap((m) => m.discounts ?? []);
+      return { start: rep.start, end: rep.end, publishers, first: rep.first, ...(latest ? { latest } : {}), ...(discounts.length ? { discounts } : {}) };
     })
     .sort((a, b) => b.publishers.size - a.publishers.size || a.start.localeCompare(b.start));
 }
@@ -207,6 +229,7 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
     evidenceDate?: string,
   ): Promise<Decision["kind"]> {
     const dated = basis === "news" && evidenceDate ? { evidenceDate } : {};
+    const disc = x.discount ? { discount: x.discount } : {};
     if (d.kind === "create") {
       const e: Omit<SaleEvent, "id"> = {
         brandId: src.brandId,
@@ -220,20 +243,33 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
         summary: x.snippet.slice(0, 120),
         basis,
         ...dated,
+        ...disc,
       };
       const id = await store.createEvent(e);
       events.push({ ...e, id });
       summary.created.push(id);
     } else if (d.kind === "confirm") {
-      const patch = { status: "confirmed" as const, start: x.start, end: x.end, sourceUrl, verifiedAt: now, sample: false, basis, ...dated };
+      const target = events.find((e) => e.id === d.eventId)!;
+      const patch: Partial<SaleEvent> = {
+        status: "confirmed",
+        start: x.start,
+        end: x.end,
+        sourceUrl,
+        verifiedAt: now,
+        sample: false,
+        basis,
+        ...dated,
+        ...(x.discount && canSetDiscount(target) ? disc : {}),
+      };
       await store.updateEvent(d.eventId, patch);
-      Object.assign(events.find((e) => e.id === d.eventId)!, patch);
+      Object.assign(target, patch);
       summary.confirmed.push(d.eventId);
     } else if (d.kind === "touch") {
       const e = events.find((ev) => ev.id === d.eventId)!;
       // 공식 페이지 확인은 근거를 "page"로 올리고, 뉴스 확인은 기존 근거를 지키며 기사 날짜만 갱신
       const patch: Partial<SaleEvent> =
         basis === "page" ? { verifiedAt: now, ...(src.official ? { basis } : {}) } : { verifiedAt: now, basis: basisOf(e) ?? "news", ...dated };
+      if (x.discount && canSetDiscount(e) && e.discount !== x.discount) patch.discount = x.discount;
       await store.updateEvent(d.eventId, patch);
       Object.assign(e, patch);
     } else if (d.kind === "candidate") {
@@ -371,7 +407,8 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
       let articlesRead = 0;
       let rendered = 0;
       for (const it of items) {
-        let found = extractEvents(`${it.title}\n${it.description}`, today, { refDate: it.date });
+        let text = `${it.title}\n${it.description}`;
+        let found = extractEvents(text, today, { refDate: it.date });
         const mode = articleOpenMode(it.link);
         const canOpen = mode === "plain" || (mode === "render" && rendered < NEWS_MAX_RENDERED);
         if (!found.length && articlesRead < NEWS_MAX_ARTICLES && canOpen) {
@@ -380,12 +417,15 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
               articlesRead++;
               if (mode === "render") rendered++;
               const body = articleSnippets(await deps.fetcher.get(it.link, { render: mode === "render" }), query);
+              text = `${text}\n${body}`;
               found = extractEvents(body, today, { refDate: it.date });
             }
           } catch {
             // 기사 하나 못 여는 건 무시
           }
         }
+        // 기사 하나가 말하는 할인 정보 (제목·요약·본문 발췌). 이 기사가 뒷받침하는 기간마다 한 표로 센다
+        const itemDiscount = extractDiscount(text);
         for (const x of found) {
           if (x.cancelled || diffDays(x.start, x.end) > 60) continue;
           if (x.end < today) {
@@ -396,6 +436,7 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
           const g = groups.get(key) ?? { start: x.start, end: x.end, publishers: new Set<string>(), first: { item: it, src } };
           g.publishers.add(it.publisher);
           if (!g.latest || it.date > g.latest) g.latest = it.date;
+          if (itemDiscount) (g.discounts ??= []).push(itemDiscount);
           groups.set(key, g);
         }
       }
@@ -430,7 +471,8 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
         if (m) {
           g.publishers.forEach((p) => m.publishers.add(p));
           if (g.latest && (!m.latest || g.latest > m.latest)) m.latest = g.latest;
-        } else merged.set(key, { ...g, publishers: new Set(g.publishers) });
+          if (g.discounts?.length) m.discounts = [...(m.discounts ?? []), ...g.discounts];
+        } else merged.set(key, { ...g, publishers: new Set(g.publishers), ...(g.discounts ? { discounts: [...g.discounts] } : {}) });
       }
       const ranked = clusterRanges([...merged.values()]);
       // 가장 많이 보도된 기간만 믿을 만함 (2곳 이상 + 2위보다 확실히 많음). 다른 기간은 충돌로 보고 사람 확인
@@ -448,6 +490,7 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
           end: g.end,
           snippet: `[${[...g.publishers].join(", ")}] ${g.first.item.title}`.slice(0, 200),
           hasKeyword: true,
+          ...(mostFrequent(g.discounts) ? { discount: mostFrequent(g.discounts) } : {}),
         };
         const reason = n < NEWS_MIN_PUBLISHERS ? `언론 ${n}곳만 보도` : "다른 날짜 보도와 엇갈림";
         const d = classify(x, { brandId, official: trusted(i), today, existing: events, untrustedReason: reason });
@@ -500,6 +543,8 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
             basis: "news",
             ...(top.latest ? { evidenceDate: top.latest } : {}),
           } satisfies Partial<SaleEvent>);
+          const topDiscount = mostFrequent(top.discounts);
+          if (topDiscount && canSetDiscount(e)) patch.discount = topDiscount;
           corrected++;
           summary.corrected.push(e.id);
         }
