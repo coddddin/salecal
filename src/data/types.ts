@@ -27,6 +27,8 @@ export interface SaleEvent {
   /** confirmed = 공식 발표 확인, expected = 과거 주기 기반 예측 */
   status: EventStatus;
   summary?: string;
+  /** 할인 정보 한 줄 (예: "최대 70%", "최대 80% · 장바구니 쿠폰 10%"). 수집기가 공지·기사에서 뽑거나 관리자가 입력 */
+  discount?: string;
   sourceUrl: string;
   /** 마지막으로 사람이/수집기가 출처를 확인한 시각 (ISO) */
   verifiedAt: string;
