@@ -90,7 +90,7 @@ export function MonthView({ month, today, events, onSelect, onSelectDay }: Props
                     key={b.event.id}
                     type="button"
                     onClick={() => onSelect(b.event)}
-                    title={`${brand?.name} · ${title}`}
+                    title={`${brand?.name} · ${title}${b.event.discount ? ` · ${b.event.discount}` : ""}`}
                     style={{ ...eventColorStyle(brand?.category, accents[b.event.brandId]), gridColumn: `${b.col + 1} / span ${b.span}`, gridRow: b.lane + 1 }}
                     className={cn(
                       "pointer-events-auto mx-0.5 flex min-w-0 items-center gap-1 rounded-md border-l-[3px] border-l-[var(--a)] px-1 text-left text-[10px] leading-none font-medium transition hover:brightness-110 sm:px-1.5 sm:text-xs",
@@ -102,7 +102,10 @@ export function MonthView({ month, today, events, onSelect, onSelectDay }: Props
                     {brand && !title.includes(brand.name) && (
                       <span className="max-w-[55%] shrink-0 truncate text-[9px] font-semibold text-[var(--a)] sm:max-w-none sm:text-xs">{brand.name}</span>
                     )}
-                    <span className="min-w-0 truncate">{title}</span>
+                    <span className="min-w-0 truncate">
+                      {title}
+                      {b.event.discount && <span className="hidden sm:inline"> · {b.event.discount}</span>}
+                    </span>
                   </button>
                 );
               })}

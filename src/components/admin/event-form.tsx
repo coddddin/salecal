@@ -1,6 +1,6 @@
 "use client";
 
-import { addDoc, collection, doc, getFirestore, setDoc } from "firebase/firestore";
+import { addDoc, collection, deleteField, doc, getFirestore, updateDoc } from "firebase/firestore";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
@@ -8,10 +8,10 @@ import { useBrands } from "@/components/brands-context";
 import { CATEGORIES } from "@/data/brands";
 import type { SaleEvent } from "@/data/types";
 import { firebaseApp } from "@/lib/firebase";
-import { validateEvent, type EventDraft } from "@/lib/validate-event";
+import { DISCOUNT_MAX, validateEvent, type EventDraft } from "@/lib/validate-event";
 import { cn } from "@/lib/utils";
 
-const EMPTY: EventDraft = { brandId: "", title: "", start: "", end: "", status: "expected", summary: "", sourceUrl: "" };
+const EMPTY: EventDraft = { brandId: "", title: "", start: "", end: "", status: "expected", summary: "", discount: "", sourceUrl: "" };
 
 function toDraft(e: SaleEvent): EventDraft {
   return {
@@ -21,6 +21,7 @@ function toDraft(e: SaleEvent): EventDraft {
     end: e.end,
     status: e.status,
     summary: e.summary ?? "",
+    discount: e.discount ?? "",
     sourceUrl: e.sourceUrl,
   };
 }
@@ -78,10 +79,20 @@ function EventForm({ editing, onSaved }: { editing: SaleEvent | "new"; onSaved: 
         sourceUrl: draft.sourceUrl.trim(),
         verifiedAt: new Date().toISOString(),
         ...(draft.summary.trim() ? { summary: draft.summary.trim() } : {}),
+        ...(draft.discount.trim() ? { discount: draft.discount.trim() } : {}),
         ...(keepSample ? { sample: true } : {}),
       };
-      if (isNew) await addDoc(collection(db, "events"), data);
-      else await setDoc(doc(db, "events", editing.id), data);
+      if (isNew) await addDoc(collection(db, "events"), { ...data, origin: "manual" });
+      else
+        // 문서를 통째로 바꾸지 않고 고친 칸만 반영 (출처·근거 기록 유지). 비운 칸은 지우고,
+        // 관리자가 고친 일정은 '운영자 확인'으로 표시해 자동 수집이 덮어쓰지 않게 한다
+        await updateDoc(doc(db, "events", editing.id), {
+          ...data,
+          origin: "manual",
+          summary: data.summary ?? deleteField(),
+          discount: data.discount ?? deleteField(),
+          sample: data.sample ?? deleteField(),
+        });
       onSaved(isNew ? `"${data.title}" 추가 완료` : `"${data.title}" 수정 완료`);
     } catch (e) {
       setSaveError(e instanceof Error ? e.message : String(e));
@@ -157,6 +168,10 @@ function EventForm({ editing, onSaved }: { editing: SaleEvent | "new"; onSaved: 
 
       <Field label="출처 주소" error={shown.sourceUrl} hint="공지·이벤트 페이지 주소. 브랜드를 고르면 홈페이지가 먼저 들어가요.">
         <input className={inputCls(shown.sourceUrl)} value={draft.sourceUrl} onChange={(e) => set("sourceUrl", e.target.value)} placeholder="https://" inputMode="url" />
+      </Field>
+
+      <Field label="할인 정보 (선택)" error={shown.discount} hint="달력에 작게 보여요. 예: 최대 70%, 최대 80% · 장바구니 쿠폰 10%">
+        <input className={inputCls(shown.discount)} value={draft.discount} onChange={(e) => set("discount", e.target.value)} placeholder="최대 70%" maxLength={DISCOUNT_MAX + 20} />
       </Field>
 
       <Field label="설명 (선택)" error={shown.summary}>

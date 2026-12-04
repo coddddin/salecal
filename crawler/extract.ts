@@ -5,6 +5,11 @@
  *   December 18 - January 5 · Dec 18, 2026 – Jan 5, 2027
  */
 
+import { extractDiscount } from "./discount";
+import { PAST_REF } from "./past-ref";
+
+export { PAST_REF };
+
 export interface Extracted {
   title: string;
   start: string;
@@ -15,6 +20,8 @@ export interface Extracted {
   hasKeyword: boolean;
   /** 같은 줄에 "취소/연기/cancelled" 표시가 있음 → 등록하지 않고, 이미 있으면 숨김 */
   cancelled?: boolean;
+  /** 같은 줄·뒤따르는 줄에서 읽은 할인 정보 (예: "최대 70%") */
+  discount?: string;
 }
 
 const CANCELLED = /(cancel+ed|postponed|called\s*off|취소|연기|중단)/i;
@@ -128,9 +135,6 @@ export interface ExtractOptions {
 
 const TIME_OF_DAY = /(?:오전|오후|밤|낮|저녁|새벽|자정|정오)?\s*\d{1,2}\s*시(?:\s*\d{1,2}\s*분)?|\d{1,2}:\d{2}|자정|정오/g;
 
-/** 기사에서 과거 행사를 말하는 문장 ("지난해 행사는 6월 1~7일이었다") */
-const PAST_REF =
-  /(지난\s*해|작년|전년|지난\s*\d{1,2}\s*월|지난\s*(?:번|달|시즌|회차)|올해\s*상반기|last\s+year|진행된(?!다)|진행한(?!다)|진행했|(?:진행|개최|운영|종료)됐|열린(?!다)|열렸|치러진|기록했|기록한|달성했|성료|마감했|마쳤|막을\s*내린|거래액|매출|판매액)/i;
 /** 기사 날짜보다 이만큼 뒤의 기간은 쓰지 않는다 (몇 달 전에 미리 발표하는 경우는 드묾) */
 const NEWS_MAX_AHEAD_DAYS = 120;
 
@@ -212,6 +216,29 @@ export function extractEvents(text: string, today: string, opts: ExtractOptions 
     const key = `${r.start}|${r.end}|${title}`;
     if (!title || seen.has(key)) return;
     seen.add(key);
-    out.push({ ...r, title, hasKeyword: picked.hasKeyword, snippet: lines[i].slice(0, 200), ...(cancelled ? { cancelled } : {}) });
+    const discount = discountNear(lines, i);
+    out.push({
+      ...r,
+      title,
+      hasKeyword: picked.hasKeyword,
+      snippet: lines[i].slice(0, 200),
+      ...(cancelled ? { cancelled } : {}),
+      ...(discount ? { discount } : {}),
+    });
   }
+}
+
+/** 줄 안에 기간 표현이 있는지 (다른 행사의 줄인지 가르는 용도) */
+function hasRange(line: string): boolean {
+  return Boolean(line.match(KO_RANGE) || line.match(KO_DURATION) || line.match(EN_RANGE));
+}
+
+/** 날짜 줄과 뒤따르는 최대 2줄에서 할인 정보를 읽는다. 다른 기간이 나오는 줄부터는 다른 행사로 보고 멈춘다 */
+function discountNear(lines: string[], i: number): string | undefined {
+  const picked = [lines[i]];
+  for (let k = i + 1; k <= i + 2 && k < lines.length; k++) {
+    if (hasRange(lines[k])) break;
+    picked.push(lines[k]);
+  }
+  return extractDiscount(picked.join("\n"));
 }

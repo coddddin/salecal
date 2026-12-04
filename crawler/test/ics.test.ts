@@ -107,3 +107,18 @@ test("피드 토큰: 32글자 base64url, 매번 다름", () => {
   assert.ok(!isFeedToken("../../events/abcdefghijklmnopqrstuvwxyz"));
   assert.ok(!isFeedToken(null));
 });
+
+test("ics: 할인 정보는 SUMMARY 끝(' · 최대 70%')과 DESCRIPTION에 들어감, 없으면 그대로", () => {
+  const names = { oliveyoung: "올리브영" };
+  const withDiscount = buildCalendar([ev({ discount: "최대 70%", summary: "겨울 정기 세일" })], names, { now: new Date("2026-12-02T00:00:00Z") }).replace(/\r\n /g, "");
+  assert.ok(withDiscount.includes("SUMMARY:올리브영 올영세일 · 최대 70%\r\n"));
+  assert.ok(withDiscount.includes("DESCRIPTION:할인: 최대 70%\\n겨울 정기 세일\\n출처: https://example.com/a"));
+
+  const comma = buildCalendar([ev({ discount: "최대 80% · 장바구니 쿠폰 10%" })], names).replace(/\r\n /g, "");
+  assert.ok(comma.includes("SUMMARY:올리브영 올영세일 · 최대 80% · 장바구니 쿠폰 10%\r\n"));
+
+  const plain = buildCalendar([ev()], names).replace(/\r\n /g, "");
+  assert.ok(plain.includes("SUMMARY:올리브영 올영세일\r\n"));
+  assert.ok(!plain.includes("할인:"));
+  assert.ok(plain.includes("DESCRIPTION:출처: https://example.com/a"));
+});

@@ -19,6 +19,15 @@ export function StatusPill({ event }: { event: SaleEvent }) {
   );
 }
 
+/** 할인 정보 알약 (예: "최대 70%") */
+export function DiscountPill({ discount, className }: { discount: string; className?: string }) {
+  return (
+    <span className={cn("inline-block max-w-full truncate rounded-full bg-accent/15 px-2 py-0.5 align-middle text-[11px] font-bold text-accent", className)}>
+      {discount}
+    </span>
+  );
+}
+
 export function TimingLabel({ event, today }: { event: SaleEvent; today: string }) {
   const phase = phaseOf(event, today);
   if (phase === "live") {
@@ -67,9 +76,10 @@ export function EventCard({ event, today, onClick }: { event: SaleEvent; today: 
         <button
           type="button"
           onClick={onClick}
-          className="mt-0.5 block w-full truncate text-left font-semibold outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-accent"
+          className="mt-0.5 flex w-full min-w-0 items-center gap-1.5 text-left font-semibold outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-accent"
         >
-          {displayTitle(event.title)}
+          <span className="truncate">{displayTitle(event.title)}</span>
+          {event.discount && <DiscountPill discount={event.discount} className="shrink-0" />}
         </button>
         <span className="mt-0.5 block text-xs text-muted">{rangeLabel(event.start, event.end)} · {evidenceOf(event).short}</span>
       </span>
