@@ -21,6 +21,18 @@
   --cat-game: #2563eb;
   --cat-living: #0d9488;
   --cat-food: #65a30d;
+
+  /* 브랜드 강조색 10색 (막대 왼쪽 선·브랜드 라벨). 색상환을 고르게 나눔 */
+  --brand-0: oklch(0.56 0.2 25);
+  --brand-1: oklch(0.58 0.16 60);
+  --brand-2: oklch(0.58 0.14 100);
+  --brand-3: oklch(0.56 0.16 140);
+  --brand-4: oklch(0.56 0.12 175);
+  --brand-5: oklch(0.56 0.12 215);
+  --brand-6: oklch(0.54 0.18 255);
+  --brand-7: oklch(0.54 0.21 290);
+  --brand-8: oklch(0.56 0.22 325);
+  --brand-9: oklch(0.56 0.2 355);
 }
 
 /* 다크 테마 (Higgsfield 계열: 깊은 검정 + 라임 포인트) */
@@ -41,6 +53,17 @@
   --cat-game: #60a5fa;
   --cat-living: #2dd4bf;
   --cat-food: #a3e635;
+
+  --brand-0: oklch(0.74 0.17 25);
+  --brand-1: oklch(0.8 0.15 65);
+  --brand-2: oklch(0.86 0.15 105);
+  --brand-3: oklch(0.8 0.17 145);
+  --brand-4: oklch(0.8 0.12 180);
+  --brand-5: oklch(0.8 0.1 220);
+  --brand-6: oklch(0.74 0.15 255);
+  --brand-7: oklch(0.74 0.17 290);
+  --brand-8: oklch(0.76 0.18 325);
+  --brand-9: oklch(0.76 0.17 355);
 }
 
 @theme inline {

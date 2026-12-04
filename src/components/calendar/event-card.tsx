@@ -4,6 +4,7 @@ import { useBrands } from "@/components/brands-context";
 import { CATEGORY_LABEL } from "@/data/brands";
 import type { SaleEvent } from "@/data/types";
 import { daysLeft, daysUntil, phaseOf } from "@/lib/calendar";
+import { displayTitle } from "@/lib/display";
 import { rangeLabel } from "@/lib/dates";
 import { evidenceOf } from "@/lib/evidence";
 import { cn } from "@/lib/utils";
@@ -32,8 +33,10 @@ export function TimingLabel({ event, today }: { event: SaleEvent; today: string 
 }
 
 export function EventCard({ event, today, onClick }: { event: SaleEvent; today: string; onClick: () => void }) {
-  const brand = useBrands().byId[event.brandId];
+  const { byId, accents } = useBrands();
+  const brand = byId[event.brandId];
   const color = catVar(brand?.category ?? "marketplace");
+  const accent = accents[event.brandId] ?? color;
   return (
     <button
       type="button"
@@ -49,12 +52,12 @@ export function EventCard({ event, today, onClick }: { event: SaleEvent; today: 
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5 text-xs text-muted">
-          <span className="font-semibold" style={{ color }}>
+          <span className="font-semibold" style={{ color: accent }}>
             {brand?.name}
           </span>
           · {brand && CATEGORY_LABEL[brand.category]}
         </span>
-        <span className="mt-0.5 block truncate font-semibold">{event.title}</span>
+        <span className="mt-0.5 block truncate font-semibold">{displayTitle(event.title)}</span>
         <span className="mt-0.5 block text-xs text-muted">{rangeLabel(event.start, event.end)} · {evidenceOf(event).short}</span>
       </span>
       <span className="flex shrink-0 flex-col items-end gap-1.5">

@@ -32,14 +32,19 @@ export function monthWeeks(month: string): string[][] {
 
 /**
  * 구글 캘린더처럼 여러 날짜에 걸친 이벤트를 주 단위 가로 막대로 쪼개고,
- * 겹치지 않도록 레인(행)을 배정한다. 긴 이벤트가 위쪽 레인을 먼저 가져간다.
+ * 겹치지 않도록 레인(행)을 배정한다. 확정 일정이 위쪽 레인을 먼저, 그다음 시작이 빠른 것·긴 것 순.
  */
 export function layoutWeek(days: string[], events: SaleEvent[], maxLanes: number): WeekRow {
   const weekStart = days[0];
   const weekEnd = days[6];
   const inWeek = events
     .filter((e) => e.start <= weekEnd && e.end >= weekStart)
-    .sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : diffDays(b.start, b.end) - diffDays(a.start, a.end)));
+    .sort(
+      (a, b) =>
+        Number(b.status === "confirmed") - Number(a.status === "confirmed") ||
+        (a.start < b.start ? -1 : a.start > b.start ? 1 : 0) ||
+        diffDays(b.start, b.end) - diffDays(a.start, a.end),
+    );
 
   const laneEnds: number[] = [];
   const bars: BarSegment[] = [];

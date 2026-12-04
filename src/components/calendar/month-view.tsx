@@ -4,6 +4,7 @@ import { useBrands } from "@/components/brands-context";
 import type { SaleEvent } from "@/data/types";
 import { layoutWeek, monthWeeks } from "@/lib/calendar";
 import { parse } from "@/lib/dates";
+import { displayTitle } from "@/lib/display";
 import { cn } from "@/lib/utils";
 import { eventColorStyle } from "./shared";
 
@@ -20,7 +21,7 @@ interface Props {
 }
 
 export function MonthView({ month, today, events, onSelect, onSelectDay }: Props) {
-  const { byId } = useBrands();
+  const { byId, accents } = useBrands();
   const weeks = monthWeeks(month).map((days) => layoutWeek(days, events, MAX_LANES));
 
   return (
@@ -83,24 +84,25 @@ export function MonthView({ month, today, events, onSelect, onSelectDay }: Props
             >
               {week.bars.map((b) => {
                 const brand = byId[b.event.brandId];
+                const title = displayTitle(b.event.title);
                 return (
                   <button
                     key={b.event.id}
                     type="button"
                     onClick={() => onSelect(b.event)}
-                    title={`${brand?.name} · ${b.event.title}`}
-                    style={{ ...eventColorStyle(brand?.category), gridColumn: `${b.col + 1} / span ${b.span}`, gridRow: b.lane + 1 }}
+                    title={`${brand?.name} · ${title}`}
+                    style={{ ...eventColorStyle(brand?.category, accents[b.event.brandId]), gridColumn: `${b.col + 1} / span ${b.span}`, gridRow: b.lane + 1 }}
                     className={cn(
-                      "pointer-events-auto mx-0.5 flex min-w-0 items-center gap-1 rounded-md border-l-[3px] border-l-[var(--c)] px-1.5 text-left text-[11px] leading-none font-medium transition hover:brightness-110 sm:text-xs",
+                      "pointer-events-auto mx-0.5 flex min-w-0 items-center gap-1 rounded-md border-l-[3px] border-l-[var(--a)] px-1 text-left text-[10px] leading-none font-medium transition hover:brightness-110 sm:px-1.5 sm:text-xs",
                       b.continuesBefore && "rounded-l-none border-l-0 pl-2",
                       b.continuesAfter && "rounded-r-none",
                       b.event.status === "expected" && "ev-expected",
                     )}
                   >
-                    {brand && !b.event.title.includes(brand.name) && (
-                      <span className="hidden shrink-0 font-semibold text-[var(--c)] sm:inline">{brand.name}</span>
+                    {brand && !title.includes(brand.name) && (
+                      <span className="max-w-[55%] shrink-0 truncate text-[9px] font-semibold text-[var(--a)] sm:max-w-none sm:text-xs">{brand.name}</span>
                     )}
-                    <span className="truncate">{b.event.title}</span>
+                    <span className="min-w-0 truncate">{title}</span>
                   </button>
                 );
               })}

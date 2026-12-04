@@ -3,6 +3,7 @@
  */
 import type { SaleEvent } from "@/data/types";
 import { addDays, diffDays } from "./dates";
+import { displayTitle } from "./display";
 
 /** 알림 시점: 당일 / 1일 전 / 3일 전 */
 export const ALARM_DAYS = [0, 1, 3] as const;
@@ -76,7 +77,8 @@ export function valarms(e: Pick<SaleEvent, "start" | "end">, title: string, alar
 export function eventTitle(e: SaleEvent, names: Record<string, string>): string {
   const brand = names[e.brandId] ?? e.brandId;
   const status = e.status === "expected" ? "[예상] " : "";
-  return `${status}${e.title.includes(brand) ? "" : `${brand} `}${e.title}`;
+  const title = displayTitle(e.title);
+  return `${status}${title.includes(brand) ? "" : `${brand} `}${title}`;
 }
 
 export function vevent(e: SaleEvent, stamp: string, names: Record<string, string>, alarmDays?: AlarmDays): string[] {

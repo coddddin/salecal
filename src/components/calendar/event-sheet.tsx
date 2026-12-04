@@ -9,6 +9,7 @@ import { useSubscription } from "@/components/subscription-context";
 import { CATEGORY_LABEL } from "@/data/brands";
 import type { SaleEvent } from "@/data/types";
 import { label, rangeLabel } from "@/lib/dates";
+import { displayTitle } from "@/lib/display";
 import { evidenceOf } from "@/lib/evidence";
 import { signInWithGoogle } from "@/lib/use-auth";
 import { EventCard, StatusPill, TimingLabel } from "./event-card";
@@ -50,15 +51,17 @@ export function EventSheet({
 }
 
 function EventDetail({ event, today }: { event: SaleEvent; today: string }) {
-  const brand = useBrands().byId[event.brandId];
+  const { byId, accents } = useBrands();
+  const brand = byId[event.brandId];
   const color = catVar(brand?.category ?? "marketplace");
+  const accent = accents[event.brandId] ?? color;
   const evidence = evidenceOf(event);
   const verified = new Date(event.verifiedAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", dateStyle: "medium", timeStyle: "short" });
 
   return (
     <>
       <div className="flex items-center gap-2 text-sm">
-        <span className="font-semibold" style={{ color }}>
+        <span className="font-semibold" style={{ color: accent }}>
           {brand?.name}
         </span>
         <span className="text-muted">· {brand && CATEGORY_LABEL[brand.category]}</span>
@@ -68,7 +71,7 @@ function EventDetail({ event, today }: { event: SaleEvent; today: string }) {
           </span>
         )}
       </div>
-      <SheetTitle className="-mt-2 pr-8 text-2xl leading-tight font-bold">{event.title}</SheetTitle>
+      <SheetTitle className="-mt-2 pr-8 text-2xl leading-tight font-bold">{displayTitle(event.title)}</SheetTitle>
       <SheetDescription asChild>
         <div className="flex flex-wrap items-center gap-2 text-sm text-foreground">
           <span className="font-medium">{rangeLabel(event.start, event.end)}</span>

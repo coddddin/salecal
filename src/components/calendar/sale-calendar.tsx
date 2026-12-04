@@ -1,7 +1,7 @@
 "use client";
 
 import { Bell, CalendarDays, ChevronLeft, ChevronRight, List, Moon, SlidersHorizontal, Sun } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { UserMenu } from "@/components/user-menu";
@@ -11,6 +11,7 @@ import { CATEGORIES } from "@/data/brands";
 import type { SaleEvent } from "@/data/types";
 import { daysLeft, daysUntil, phaseOf } from "@/lib/calendar";
 import { monthKey, shiftMonth } from "@/lib/dates";
+import { displayTitle } from "@/lib/display";
 import { cn } from "@/lib/utils";
 import { EventSheet, type SheetState } from "./event-sheet";
 import { Filters, type FilterState } from "./filters";
@@ -20,6 +21,14 @@ import { SidebarScroll } from "./sidebar-scroll";
 
 type View = "month" | "list";
 
+const NARROW = "(max-width: 639px)";
+const subscribeNarrow = (cb: () => void) => {
+  const mq = window.matchMedia(NARROW);
+  mq.addEventListener("change", cb);
+  return () => mq.removeEventListener("change", cb);
+};
+const isNarrow = () => window.matchMedia(NARROW).matches;
+
 export function SaleCalendar({ events, today, isSample }: { events: SaleEvent[]; today: string; isSample: boolean }) {
   const { byId } = useBrands();
   const sub = useSubscription();
@@ -28,7 +37,10 @@ export function SaleCalendar({ events, today, isSample }: { events: SaleEvent[];
   const myBrands = useMemo(() => (sub.user && sub.brands.length ? new Set(sub.brands) : null), [sub.user, sub.brands]);
   const onlyMine = mineOnly && myBrands !== null;
   const [month, setMonth] = useState(monthKey(today));
-  const [view, setView] = useState<View>("month");
+  // 좁은 화면은 목록이 기본. 서버/하이드레이션 중에는 "month"로 렌더하고, 탭을 누르면 그 선택이 우선
+  const narrow = useSyncExternalStore(subscribeNarrow, isNarrow, () => false);
+  const [chosenView, setView] = useState<View | null>(null);
+  const view: View = chosenView ?? (narrow ? "list" : "month");
   const [sheet, setSheet] = useState<SheetState>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [filters, setFilters] = useState<FilterState>({
@@ -64,11 +76,21 @@ export function SaleCalendar({ events, today, isSample }: { events: SaleEvent[];
     return c;
   }, [events, today]);
 
-  const stats = {
-    live: visible.filter((e) => phaseOf(e, today) === "live").length,
-    endingSoon: visible.filter((e) => phaseOf(e, today) === "live" && daysLeft(e, today) <= 2).length,
-    thisWeek: visible.filter((e) => phaseOf(e, today) === "upcoming" && daysUntil(e, today) <= 7).length,
+  const stats = useMemo(() => {
+    const live = visible.filter((e) => phaseOf(e, today) === "live");
+    const upcoming = visible.filter((e) => phaseOf(e, today) === "upcoming");
+    const endingSoon = live.reduce<SaleEvent | null>((best, e) => (!best || e.end < best.end ? e : best), null);
+    const nextStart = upcoming.reduce<SaleEvent | null>((best, e) => (!best || e.start < best.start ? e : best), null);
+    return { live: live.length, endingSoon, nextStart };
+  }, [visible, today]);
+
+  const describe = (e: SaleEvent | null) => {
+    if (!e) return "";
+    const brand = byId[e.brandId];
+    const title = displayTitle(e.title);
+    return brand && !title.includes(brand.name) ? `${brand.name} ${title}` : title;
   };
+  const endingLeft = stats.endingSoon ? daysLeft(stats.endingSoon, today) : 0;
 
   const [y, m] = month.split("-").map(Number);
   const filterPanel = <Filters value={filters} onChange={setFilters} counts={counts} />;
@@ -178,9 +200,14 @@ export function SaleCalendar({ events, today, isSample }: { events: SaleEvent[];
 
         {/* 요약 */}
         <div className="mb-5 grid grid-cols-3 gap-2">
-          <Stat label="진행 중" value={stats.live} accent />
-          <Stat label="2일 내 종료" value={stats.endingSoon} />
-          <Stat label="7일 내 시작" value={stats.thisWeek} />
+          <Stat label="진행 중" value={stats.live} sub="" accent />
+          <Stat
+            label="곧 종료"
+            value={stats.endingSoon ? (endingLeft === 0 ? "오늘" : `D-${endingLeft}`) : "—"}
+            sub={describe(stats.endingSoon)}
+            danger={!!stats.endingSoon && endingLeft <= 2}
+          />
+          <Stat label="다음 시작" value={stats.nextStart ? `D-${daysUntil(stats.nextStart, today)}` : "—"} sub={describe(stats.nextStart)} />
         </div>
 
         {view === "month" ? (
@@ -236,11 +263,12 @@ function Logo() {
   );
 }
 
-function Stat({ label, value, accent }: { label: string; value: number; accent?: boolean }) {
+function Stat({ label, value, sub, accent, danger }: { label: string; value: number | string; sub?: string; accent?: boolean; danger?: boolean }) {
   return (
-    <div className="rounded-xl border bg-surface px-3 py-2.5">
+    <div className="min-w-0 rounded-xl border bg-surface px-3 py-2.5">
       <div className="text-xs text-muted">{label}</div>
-      <div className={cn("text-2xl font-bold tabular-nums", accent && "text-live")}>{value}</div>
+      <div className={cn("text-2xl font-bold tabular-nums", accent && "text-live", danger && "text-rose-500")}>{value}</div>
+      {sub !== undefined && <div className="mt-0.5 h-4 truncate text-[11px] leading-4 text-muted">{sub}</div>}
     </div>
   );
 }

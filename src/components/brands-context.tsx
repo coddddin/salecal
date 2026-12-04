@@ -3,13 +3,20 @@
 import { createContext, useContext, useMemo } from "react";
 import { BRANDS } from "@/data/brands";
 import type { Brand } from "@/data/types";
+import { brandAccents } from "@/components/calendar/shared";
 
 interface BrandsValue {
   brands: Brand[];
   byId: Record<string, Brand>;
+  /** 브랜드별 강조색 (같은 카테고리 안에서 겹치지 않게) */
+  accents: Record<string, string>;
 }
 
-const make = (brands: Brand[]): BrandsValue => ({ brands, byId: Object.fromEntries(brands.map((b) => [b.id, b])) });
+const make = (brands: Brand[]): BrandsValue => ({
+  brands,
+  byId: Object.fromEntries(brands.map((b) => [b.id, b])),
+  accents: brandAccents(brands),
+});
 
 const Ctx = createContext<BrandsValue>(make(BRANDS));
 
