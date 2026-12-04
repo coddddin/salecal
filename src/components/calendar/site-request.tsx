@@ -4,12 +4,13 @@ import { collection, doc, getDoc, getDocs, getFirestore, limit, orderBy, query, 
 import { Plus, ThumbsUp } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useBrands } from "@/components/brands-context";
+import { LoginButtons } from "@/components/login-chooser";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import type { SiteRequest } from "@/data/types";
 import { firebaseApp } from "@/lib/firebase";
 import { normalizeSiteUrl } from "@/lib/site-url";
-import { signInWithGoogle, useAuth } from "@/lib/use-auth";
+import { kakaoLoginEnabled, signInWithGoogle, useAuth } from "@/lib/use-auth";
 import { cn } from "@/lib/utils";
 
 const STATUS: Record<SiteRequest["status"], string> = {
@@ -49,6 +50,7 @@ function SiteRequestPanel() {
   const [list, setList] = useState<SiteRequest[] | null>(null);
   const [version, setVersion] = useState(0);
   const [mine, setMine] = useState<Set<string>>(new Set());
+  const [needLogin, setNeedLogin] = useState(false);
 
   // 내가 이미 요청한 사이트 (투표 문서는 본인만 읽을 수 있음)
   useEffect(() => {
@@ -77,7 +79,12 @@ function SiteRequestPanel() {
   }, [version]);
 
   const vote = async (host: string, url: string) => {
-    if (!user) return signInWithGoogle();
+    if (!user) {
+      // 카카오 로그인이 켜져 있으면 고르는 버튼을 보여 주고, 아니면 예전처럼 바로 Google 팝업
+      if (!kakaoLoginEnabled) return signInWithGoogle();
+      setNeedLogin(true);
+      return null;
+    }
     const db = getFirestore(firebaseApp()!);
     const ref = doc(db, "siteRequests", host);
     const voteRef = doc(db, "siteRequests", host, "votes", user.uid);
@@ -144,6 +151,12 @@ function SiteRequestPanel() {
           </Button>
         </div>
         {msg && <p className={cn("text-sm", msg.ok ? "text-live" : "text-rose-500")}>{msg.text}</p>}
+        {needLogin && !user && (
+          <div className="rounded-xl border p-3">
+            <p className="mb-2 text-xs text-muted">요청하려면 로그인해 주세요.</p>
+            <LoginButtons />
+          </div>
+        )}
       </form>
 
       <section>

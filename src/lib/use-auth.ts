@@ -73,6 +73,34 @@ export function signInWithGoogle(): Promise<string | null> {
   );
 }
 
+export type LoginProvider = "google" | "kakao";
+
+/**
+ * 카카오 로그인 버튼을 보일지. 서버 설정(KAKAO_REST_API_KEY, FIREBASE_SERVICE_ACCOUNT)을 마친 뒤
+ * NEXT_PUBLIC_KAKAO_LOGIN=1 을 넣고 다시 배포하면 켜진다 (빌드할 때 값이 박힘).
+ */
+export const kakaoLoginEnabled = process.env.NEXT_PUBLIC_KAKAO_LOGIN === "1";
+
+/** 지금 주소(경로+쿼리)에서 ?login=… 알림 값만 뺀 것 */
+export function currentReturnTo(): string {
+  const url = new URL(window.location.href);
+  url.searchParams.delete("login");
+  return url.pathname + url.search;
+}
+
+/**
+ * 로그인. Google은 팝업, 카카오는 서버(/api/auth/kakao/start)로 이동했다가 /auth/kakao 에서 돌아온다.
+ * 실패 시 사용자에게 보여줄 한국어 메시지를 반환 (성공/취소/페이지 이동이면 null)
+ */
+export async function signIn(provider: LoginProvider): Promise<string | null> {
+  if (provider === "google") return signInWithGoogle();
+  if (!firebaseApp()) return "Firebase 설정이 없습니다 (.env 확인)";
+  // API 라우트(서버 302 → 카카오)로 가는 전체 페이지 이동이라 router.push 가 아니다
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+  window.location.assign(`/api/auth/kakao/start?returnTo=${encodeURIComponent(currentReturnTo())}`);
+  return null;
+}
+
 export async function logout() {
   const app = firebaseApp();
   if (app) await signOut(getAuth(app));

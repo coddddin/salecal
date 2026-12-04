@@ -1,13 +1,13 @@
 "use client";
 
-import { Bell, Check, Copy, LogIn, RefreshCw, X } from "lucide-react";
+import { Bell, Check, Copy, RefreshCw, X } from "lucide-react";
 import { useState } from "react";
 import { useBrands } from "@/components/brands-context";
+import { LoginButtons } from "@/components/login-chooser";
 import { useSubscription } from "@/components/subscription-context";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { ALARM_DAYS, type AlarmDays } from "@/lib/ics";
-import { signInWithGoogle } from "@/lib/use-auth";
 
 const ALARM_LABEL: Record<AlarmDays, string> = { 0: "당일", 1: "1일 전", 3: "3일 전" };
 
@@ -37,7 +37,6 @@ export function AlertsButton() {
 function AlertsPanel() {
   const sub = useSubscription();
   const { byId } = useBrands();
-  const [loginError, setLoginError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
   const header = (
@@ -55,10 +54,7 @@ function AlertsPanel() {
     return (
       <div className="flex flex-col gap-5">
         {header}
-        <Button onClick={async () => setLoginError(await signInWithGoogle())}>
-          <LogIn /> Google로 로그인
-        </Button>
-        {loginError && <p className="text-sm text-rose-500">{loginError}</p>}
+        <LoginButtons />
       </div>
     );
   }

@@ -3,9 +3,10 @@
 import { doc, getDoc, getFirestore, setDoc } from "firebase/firestore";
 import { Flag } from "lucide-react";
 import { useEffect, useState } from "react";
+import { LoginPopover } from "@/components/login-chooser";
 import { Button } from "@/components/ui/button";
 import { firebaseApp } from "@/lib/firebase";
-import { signInWithGoogle, useAuth } from "@/lib/use-auth";
+import { useAuth } from "@/lib/use-auth";
 
 /** "정보가 틀려요" 신고. 3명 이상 신고하면 다음 수집 때 자동으로 숨겨진다. */
 export function ReportButton({ eventId }: { eventId: string }) {
@@ -26,11 +27,17 @@ export function ReportButton({ eventId }: { eventId: string }) {
 
   if (state === "done") return <p className="text-center text-xs text-muted">신고해 주셔서 고마워요. 확인 후 반영할게요.</p>;
 
+  if (!user) {
+    return (
+      <LoginPopover side="top">
+        <Button variant="ghost" size="sm" className="self-center text-muted">
+          <Flag /> 정보가 틀려요 (로그인 필요)
+        </Button>
+      </LoginPopover>
+    );
+  }
+
   const report = async () => {
-    if (!user) {
-      await signInWithGoogle();
-      return;
-    }
     setState("sending");
     try {
       await setDoc(doc(getFirestore(firebaseApp()!), "events", eventId, "reports", user.uid), {
@@ -45,7 +52,7 @@ export function ReportButton({ eventId }: { eventId: string }) {
 
   return (
     <Button variant="ghost" size="sm" className="self-center text-muted" onClick={report} disabled={state === "sending"}>
-      <Flag /> {state === "error" ? "신고 실패, 다시 시도" : user ? "정보가 틀려요" : "정보가 틀려요 (로그인 필요)"}
+      <Flag /> {state === "error" ? "신고 실패, 다시 시도" : "정보가 틀려요"}
     </Button>
   );
 }

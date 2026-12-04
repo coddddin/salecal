@@ -42,7 +42,9 @@
 
 > 이 값들은 이름에 `NEXT_PUBLIC_`이 붙어 있어 **원래 브라우저에 공개되는 값**입니다(비밀번호가 아님).
 > 데이터 보호는 Firestore 보안 규칙(`firestore.rules`)이 맡습니다.
-> 단, 수집기용 서비스 계정 키(`FIREBASE_SERVICE_ACCOUNT`)는 **절대 Vercel에 넣지 마세요.** 그 키는 GitHub Secrets에만 둡니다.
+> 단, 서비스 계정 키(`FIREBASE_SERVICE_ACCOUNT`)는 진짜 비밀값입니다. **카카오 로그인을 켤 때만** Vercel에 넣고,
+> 그때도 반드시 아래 "(선택) 카카오 로그인 켜기" 절차대로 **Sensitive** 환경 변수로, `NEXT_PUBLIC_` 없이 넣습니다.
+> 카카오 로그인을 쓰지 않으면 이 키는 GitHub Secrets(수집기)에만 둡니다.
 
 ## 3단계. 배포
 
@@ -88,6 +90,7 @@ Firebase 웹 API 키는 Google Cloud에 "Browser key"로 만들어져 있습니�
 
 - [ ] `/` — 달력이 보이고, 위쪽에 "예시 데이터" 안내가 **없다** (있으면 2단계 값 또는 5단계 키 제한을 확인)
 - [ ] Google 로그인 → 로그아웃이 된다 (안 되면 4단계)
+- [ ] (카카오 로그인을 켰다면) 카카오 로그인 → 원래 보던 화면으로 돌아오고, 동의 화면에서 취소하면 "취소했어요" 안내가 한 번 뜬다
 - [ ] `/admin` — 관리자 계정으로 일정 목록이 보인다
 - [ ] `/api/calendar.ics` — 일정 파일이 내려받아진다 (캘린더 앱 구독 주소)
 - [ ] `/robots.txt`, `/sitemap.xml` — 주소가 `localhost`가 아니라 내 배포 주소로 나온다
@@ -100,6 +103,69 @@ Firebase 웹 API 키는 Google Cloud에 "Browser key"로 만들어져 있습니�
 - **내 도메인 연결**: **Settings → Domains**에서 추가 → 안내대로 DNS 설정 → `NEXT_PUBLIC_SITE_URL`에 `https://내도메인` 입력 → Redeploy → Firebase 승인된 도메인에도 내 도메인 추가.
 - 자동 수집기(GitHub Actions)는 호스팅과 상관없이 그대로 돌아갑니다. Vercel에서 따로 할 일은 없습니다.
 
+## (선택) 카카오 로그인 켜기
+
+Firebase 무료 플랜에는 카카오 로그인이 없어서, 우리 서버(`/api/auth/kakao/…`)가 카카오 OAuth를 처리한 뒤
+Firebase **커스텀 토큰**으로 로그인시킵니다. 카카오 사용자의 Firebase uid는 `kakao:<카카오 회원번호>` 입니다.
+아래를 모두 마치기 전에는 사이트에 카카오 버튼이 보이지 않습니다.
+
+### 1. 카카오 앱 만들기
+1. <https://developers.kakao.com> 에 카카오 계정으로 로그인 → 오른쪽 위 **내 애플리케이션 → 애플리케이션 추가하기**.
+2. 앱 이름(예: `세일캘린더`), 회사명(개인이면 본인 이름), 카테고리를 넣고 저장합니다.
+3. 만든 앱 → **앱 설정 → 플랫폼 → Web 플랫폼 등록**에 사이트 도메인을 넣습니다.
+   `http://localhost:3000` 과 운영 주소(예: `https://salecal.vercel.app`, 내 도메인이 있으면 그것도)를 한 줄씩.
+   (카카오 콘솔 화면 이름은 개편으로 조금 다를 수 있습니다. 메뉴 이름이 다르면 비슷한 항목을 찾으세요.)
+
+### 2. 카카오 로그인 활성화와 Redirect URI
+1. **제품 설정 → 카카오 로그인** → **활성화 설정**을 **ON**.
+2. 같은 화면 **Redirect URI → Redirect URI 등록**에 아래를 **정확히** 넣습니다 (끝에 `/` 없이).
+   - `http://localhost:3000/api/auth/kakao/callback` (내 PC 개발용)
+   - `https://salecal.vercel.app/api/auth/kakao/callback` (3단계에서 메모한 운영 주소로 바꿔서)
+   - 내 도메인을 연결했다면 `https://내도메인/api/auth/kakao/callback` 도 추가
+   > 여기 없는 주소에서 로그인하면 카카오가 `KOE006` 오류를 냅니다. Vercel **미리보기 주소**에서는 등록하지 않는 한 카카오 로그인이 안 되는 게 정상입니다.
+
+### 3. 동의항목
+**제품 설정 → 카카오 로그인 → 동의항목**에서
+- **닉네임**: *필수 동의* (또는 선택 동의)
+- **프로필 사진**: *선택 동의*
+
+이메일 등 다른 항목은 켜지 않습니다 (쓰지 않음). 사진을 거부해도 로그인은 됩니다.
+
+### 4. 키 확인
+1. **앱 설정 → 앱 키**에서 **REST API 키**를 복사해 둡니다 → `KAKAO_REST_API_KEY`.
+2. (선택, 권장) **제품 설정 → 카카오 로그인 → 보안 → Client Secret**에서 코드를 **생성**하고, 활성화 상태를 **사용함**으로 바꿉니다
+   → 그 코드가 `KAKAO_CLIENT_SECRET`. 사용함으로 바꿨다면 이 값을 반드시 함께 넣어야 로그인이 됩니다.
+
+### 5. 서비스 계정 키 준비
+수집기(GitHub Secrets)에 이미 넣은 `FIREBASE_SERVICE_ACCOUNT`와 **같은 JSON**을 씁니다.
+- 없으면 Firebase 콘솔 → ⚙ 프로젝트 설정 → **서비스 계정** → **새 비공개 키 생성**으로 JSON 파일을 받습니다.
+- **반드시 사이트(`NEXT_PUBLIC_FIREBASE_PROJECT_ID`)와 같은 Firebase 프로젝트**의 키여야 합니다. 다르면 "프로젝트 설정이 달라요" 오류가 납니다.
+- 이 파일은 **절대 Git에 올리지 말고**, 이름에 `NEXT_PUBLIC_`을 붙이지 마세요 (붙이면 브라우저에 공개됩니다).
+
+### 6. Vercel 환경 변수
+Vercel 프로젝트 → **Settings → Environment Variables**에서 추가합니다.
+
+| Key | Value | 비고 |
+|---|---|---|
+| `KAKAO_REST_API_KEY` | 4단계 REST API 키 | |
+| `KAKAO_CLIENT_SECRET` | 4단계 Client Secret 코드 | 선택. **Sensitive** 체크 |
+| `FIREBASE_SERVICE_ACCOUNT` | 5단계 JSON 파일 내용 **전체** (`{`부터 `}`까지) | **Sensitive** 체크 |
+| `NEXT_PUBLIC_KAKAO_LOGIN` | `1` | 사이트에 카카오 버튼을 보이게 하는 스위치 |
+
+- `FIREBASE_SERVICE_ACCOUNT`는 JSON 파일을 메모장으로 열어 전부 복사해 붙여 넣습니다. 내용을 고치지 마세요.
+- 적용 범위는 **Production**(필요하면 Development)만 고르는 것을 권장합니다. 미리보기 배포는 Redirect URI가 없어서 어차피 안 됩니다.
+- 저장 후 **Deployments → Redeploy**. (`NEXT_PUBLIC_KAKAO_LOGIN`은 빌드할 때 박히므로 꼭 다시 배포)
+- 버튼만 숨기고 싶으면 `NEXT_PUBLIC_KAKAO_LOGIN`을 지우고 Redeploy 하면 됩니다.
+  서버 값(`KAKAO_REST_API_KEY` 또는 `FIREBASE_SERVICE_ACCOUNT`)이 없으면 버튼을 눌러도 "지금은 카카오 로그인을 쓸 수 없어요" 안내와 함께 돌아옵니다.
+
+내 PC에서 시험하려면 같은 값을 `.env.local`에 넣고 `pnpm dev` → <http://localhost:3000> 에서 **카카오 로그인**을 눌러 봅니다.
+(`FIREBASE_SERVICE_ACCOUNT`는 `.env.local`에 한 줄로 넣고 작은따옴표로 감싸세요: `FIREBASE_SERVICE_ACCOUNT='{"type":"service_account",…}'`)
+
+### 7. 관리자 권한
+관리자는 지금처럼 Firestore `admins/{uid}` 문서로만 정해집니다. 카카오로 로그인한 계정을 관리자로 만들려면
+Firebase 콘솔 → **Authentication → 사용자**에서 `kakao:`로 시작하는 uid를 복사해 `admins` 컬렉션에 그 uid로 문서를 만드세요.
+(같은 사람이라도 Google 계정과 카카오 계정은 서로 다른 사용자로 취급됩니다. 알림 구독도 따로입니다.)
+
 ## 문제 해결
 
 | 증상 | 원인과 해결 |
@@ -108,6 +174,8 @@ Firebase 웹 API 키는 Google Cloud에 "Browser key"로 만들어져 있습니�
 | 달력에 예시 데이터만 나옴 | 환경 변수 오타/누락, 또는 API 키에 애플리케이션 제한이 걸림 (2·5단계). 고친 뒤 Redeploy |
 | 로그인 시 "승인된 도메인이 아니에요" | 4단계 도메인 추가 (`https://` 없이) |
 | 로그인 팝업이 바로 닫히거나 반응 없음 | 브라우저 팝업 차단 해제. 사파리에서 계속 안 되면 다른 브라우저로 확인 |
+| 카카오 로그인 후 "카카오 로그인에 실패했어요" | Vercel **Logs**에서 `[kakao-login]` 줄 확인. `HTTP 401, invalid_client` → REST API 키·Client Secret 확인, `KOE006`·`redirect_uri` → Redirect URI 등록 확인, `JSON이 아닙니다` → `FIREBASE_SERVICE_ACCOUNT` 값 확인 |
+| 카카오 로그인 후 "프로젝트 설정이 달라요" | 서비스 계정 키가 사이트와 다른 Firebase 프로젝트의 것. 카카오 5단계 확인 |
 | 관리자에서 저장했는데 달력에 늦게 반영 | 저장하면 캐시를 갱신 표시하고, 다음 방문 때 새로 읽습니다. 한두 번 새로고침하면 반영됩니다 (그 외에는 10분마다 자동 갱신) |
 
 ---
