@@ -20,13 +20,12 @@ export function AlertsButton() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="mx-2 flex items-center gap-2 rounded-xl border border-dashed p-3 text-left text-xs text-muted hover:border-accent hover:text-foreground"
+        className="flex flex-col items-center justify-center gap-1 rounded-xl border bg-surface px-1 py-2.5 text-center text-[11px] leading-tight text-muted transition hover:border-accent hover:text-foreground"
+        title={user && brands.length ? `브랜드 ${brands.length}개 구독 중` : "관심 브랜드 세일을 내 캘린더로"}
       >
-        <Bell className="size-4 shrink-0 text-accent" />
-        <span>
-          <b className="block text-sm text-foreground">내 알림</b>
-          {user && brands.length ? `브랜드 ${brands.length}개 구독 중` : "관심 브랜드 세일을 내 캘린더로"}
-        </span>
+        <Bell className="size-4 text-accent" />
+        <span className="font-medium text-foreground">내 알림</span>
+        {user && brands.length ? <span>{brands.length}개 구독</span> : null}
       </button>
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent>{open && <AlertsPanel />}</SheetContent>

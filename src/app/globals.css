@@ -101,17 +101,10 @@ body {
   background-clip: padding-box;
 }
 
-/* 사이드바: 평소엔 스크롤바를 숨기고 마우스를 올렸을 때만 */
-.scroll-quiet {
-  scrollbar-color: transparent transparent;
+/* 사이드바: 스크롤바를 아예 숨긴다 (휠·터치로는 스크롤됨, 아래 흐림 효과로 더 있음을 표시) */
+.no-scrollbar {
+  scrollbar-width: none;
 }
-.scroll-quiet:hover {
-  scrollbar-color: var(--border) transparent;
-}
-.scroll-quiet::-webkit-scrollbar-thumb {
-  background: transparent;
-}
-.scroll-quiet:hover::-webkit-scrollbar-thumb {
-  background: var(--border);
-  background-clip: padding-box;
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }

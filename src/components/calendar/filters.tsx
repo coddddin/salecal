@@ -1,6 +1,7 @@
 "use client";
 
 import { Check, Rss } from "lucide-react";
+import { useState } from "react";
 import { useBrands } from "@/components/brands-context";
 import { CATEGORIES } from "@/data/brands";
 import type { CategoryId } from "@/data/types";
@@ -32,6 +33,15 @@ export function Filters({
   };
 
   const { brands } = useBrands();
+  const [showAllBrands, setShowAllBrands] = useState(false);
+  // 일정이 있는 브랜드(또는 선택한 브랜드)만 먼저 보여 주고, 나머지는 '더보기'로
+  const inCategory = brands.filter((b) => value.categories.has(b.category));
+  const active = inCategory
+    .filter((b) => (counts[b.id] ?? 0) > 0 || value.brands.has(b.id))
+    .sort((a, b) => (counts[b.id] ?? 0) - (counts[a.id] ?? 0));
+  const quiet = inCategory.filter((b) => !active.includes(b));
+  const visibleBrands = showAllBrands ? [...active, ...quiet] : active;
+  const hiddenCount = showAllBrands ? 0 : quiet.length;
   const icsQuery = value.brands.size ? `?brands=${[...value.brands].join(",")}` : "";
 
   return (
@@ -73,7 +83,7 @@ export function Filters({
           )}
         </div>
         <div className="flex flex-wrap gap-1.5 px-2">
-          {brands.filter((b) => value.categories.has(b.category)).map((b) => {
+          {visibleBrands.map((b) => {
             const on = value.brands.has(b.id);
             return (
               <button
@@ -91,6 +101,16 @@ export function Filters({
               </button>
             );
           })}
+          {hiddenCount > 0 && (
+            <button type="button" onClick={() => setShowAllBrands(true)} className="rounded-full px-2.5 py-1 text-xs text-muted hover:text-foreground">
+              +{hiddenCount}개 더보기
+            </button>
+          )}
+          {showAllBrands && quiet.length > 0 && (
+            <button type="button" onClick={() => setShowAllBrands(false)} className="rounded-full px-2.5 py-1 text-xs text-muted hover:text-foreground">
+              접기
+            </button>
+          )}
         </div>
       </section>
 
@@ -104,23 +124,20 @@ export function Filters({
             onChange={(e) => onChange({ ...value, includeExpected: e.target.checked })}
           />
         </label>
-        <p className="mt-1 text-xs text-muted">점선 막대 = 과거 패턴 기반 예상</p>
       </section>
 
-      <a
-        href={`/api/calendar.ics${icsQuery}`}
-        className="mx-2 flex items-center gap-2 rounded-xl border border-dashed p-3 text-xs text-muted hover:border-accent hover:text-foreground"
-      >
-        <Rss className="size-4 shrink-0 text-accent" />
-        <span>
-          <b className="block text-sm text-foreground">구글·애플 캘린더 구독</b>
-          {value.brands.size ? "선택한 브랜드만" : "전체 세일"} iCal 피드
-        </span>
-      </a>
-
-      <AlertsButton />
-
-      <SiteRequestButton />
+      <div className="grid grid-cols-3 gap-1.5 px-2">
+        <a
+          href={`/api/calendar.ics${icsQuery}`}
+          className="flex flex-col items-center justify-center gap-1 rounded-xl border bg-surface px-1 py-2.5 text-center text-[11px] leading-tight text-muted transition hover:border-accent hover:text-foreground"
+          title={`구글·애플 캘린더 구독 (${value.brands.size ? "선택한 브랜드만" : "전체 세일"})`}
+        >
+          <Rss className="size-4 text-accent" />
+          <span className="font-medium text-foreground">캘린더 구독</span>
+        </a>
+        <AlertsButton />
+        <SiteRequestButton />
+      </div>
     </div>
   );
 }

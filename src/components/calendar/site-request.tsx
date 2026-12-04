@@ -27,13 +27,11 @@ export function SiteRequestButton() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="mx-2 flex items-center gap-2 rounded-xl border border-dashed p-3 text-left text-xs text-muted hover:border-accent hover:text-foreground"
+        className="flex flex-col items-center justify-center gap-1 rounded-xl border bg-surface px-1 py-2.5 text-center text-[11px] leading-tight text-muted transition hover:border-accent hover:text-foreground"
+        title="원하는 쇼핑몰을 알려주세요"
       >
-        <Plus className="size-4 shrink-0 text-accent" />
-        <span>
-          <b className="block text-sm text-foreground">사이트 추가 요청</b>
-          원하는 쇼핑몰을 알려주세요
-        </span>
+        <Plus className="size-4 text-accent" />
+        <span className="font-medium text-foreground">사이트 요청</span>
       </button>
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent>{open && <SiteRequestPanel />}</SheetContent>

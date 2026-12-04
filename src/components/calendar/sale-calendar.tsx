@@ -16,6 +16,7 @@ import { EventSheet, type SheetState } from "./event-sheet";
 import { Filters, type FilterState } from "./filters";
 import { ListView } from "./list-view";
 import { MonthView } from "./month-view";
+import { SidebarScroll } from "./sidebar-scroll";
 
 type View = "month" | "list";
 
@@ -75,10 +76,13 @@ export function SaleCalendar({ events, today, isSample }: { events: SaleEvent[];
   return (
     <div className="mx-auto flex min-h-screen max-w-[1400px]">
       {/* 사이드바 (데스크톱) */}
-      <aside className="scroll-quiet sticky top-0 hidden h-screen w-64 shrink-0 flex-col gap-6 overflow-y-auto border-r px-3 py-5 lg:flex">
-        <Logo />
-        {filterPanel}
-        <div className="mt-auto border-t px-2 pt-4">
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r lg:flex">
+        {/* 로고·필터만 스크롤 (스크롤바 없음), 로그인 영역은 바닥에 고정 */}
+        <SidebarScroll className="flex flex-col gap-6 px-3 py-5">
+          <Logo />
+          {filterPanel}
+        </SidebarScroll>
+        <div className="border-t px-5 py-4">
           <UserMenu />
         </div>
       </aside>
