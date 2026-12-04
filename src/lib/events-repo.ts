@@ -29,6 +29,23 @@ export async function listEvents(from: string): Promise<{ events: SaleEvent[]; s
   }
 }
 
+/** 한 브랜드의 모든 일정 (지난 일정 포함, 숨김 제외, 시작일 순). Firestore를 못 읽으면 예시 데이터에서 걸러 낸다 */
+export async function listBrandEvents(brandId: string): Promise<{ events: SaleEvent[]; source: EventSource }> {
+  const bySeed = () => SEED_EVENTS.filter((e) => e.brandId === brandId && !e.hidden);
+  const byStart = (a: SaleEvent, b: SaleEvent) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0);
+  const app = firebaseApp();
+  if (!app) return { events: bySeed().sort(byStart), source: "seed" };
+  try {
+    const snap = await getDocs(query(collection(getFirestore(app), "events"), where("brandId", "==", brandId)));
+    if (snap.empty) return { events: bySeed().sort(byStart), source: "seed-fallback" };
+    const events = snap.docs.map((d) => ({ ...(d.data() as SaleEvent), id: d.id })).filter((e) => !e.hidden);
+    return { events: events.sort(byStart), source: "firestore" };
+  } catch (err) {
+    console.error("[events-repo] 브랜드 일정 읽기 실패, 예시 데이터 사용:", err);
+    return { events: bySeed().sort(byStart), source: "seed-fallback" };
+  }
+}
+
 /** 기본 브랜드 + Firestore `brands` (요청으로 추가된 사이트, 수정된 정보가 우선) */
 export async function listBrands(): Promise<Brand[]> {
   const app = firebaseApp();

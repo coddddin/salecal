@@ -1,0 +1,256 @@
+import type { Metadata } from "next";
+import { cacheLife, cacheTag } from "next/cache";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ArrowLeft, Bell, ExternalLink } from "lucide-react";
+import { StatusPill, TimingLabel } from "@/components/calendar/event-card";
+import { brandAccents, catVar } from "@/components/calendar/shared";
+import { Button } from "@/components/ui/button";
+import { CATEGORY_LABEL } from "@/data/brands";
+import { DEFAULT_PATTERNS } from "@/data/sources";
+import type { SaleEvent } from "@/data/types";
+import { brandDescription, ddayText, describePattern, nextPatternEvent, pickNextEvent, splitEvents } from "@/lib/brand-page";
+import { rangeLabel, todayKST } from "@/lib/dates";
+import { displayTitle } from "@/lib/display";
+import { evidenceOf } from "@/lib/evidence";
+import { listBrandEvents, listBrands } from "@/lib/events-repo";
+import { SITE_NAME } from "@/lib/site";
+
+async function loadBrandPage(id: string) {
+  "use cache";
+  cacheLife({ stale: 300, revalidate: 600, expire: 3600 }); // 홈과 같이 10분마다 다시 읽기
+  cacheTag("events");
+  const today = todayKST();
+  const brands = await listBrands();
+  const brand = brands.find((b) => b.id === id) ?? null;
+  if (!brand) return { today, brand, accent: undefined, events: [] as SaleEvent[] };
+  const { events } = await listBrandEvents(id);
+  return { today, brand, accent: brandAccents(brands)[id], events };
+}
+
+export async function generateStaticParams() {
+  const brands = await listBrands();
+  return brands.map((b) => ({ id: b.id }));
+}
+
+function nextInfo(events: SaleEvent[], brandId: string, today: string) {
+  const next = pickNextEvent(events, today);
+  if (next) return { title: next.title, start: next.start, end: next.end, expected: next.status === "expected" };
+  const patterns = DEFAULT_PATTERNS.filter((p) => p.brandId === brandId);
+  const occ = nextPatternEvent(patterns, today);
+  return occ ? { title: occ.title, start: occ.start, end: occ.end, expected: true } : null;
+}
+
+export async function generateMetadata({ params }: PageProps<"/brand/[id]">): Promise<Metadata> {
+  const { id } = await params;
+  const { today, brand, events } = await loadBrandPage(id);
+  if (!brand) return { title: "브랜드를 찾을 수 없어요" };
+  const title = `${brand.name} 세일 일정 · 다음 세일 언제?`;
+  const description = brandDescription(brand.name, nextInfo(events, id, today));
+  const url = `/brand/${encodeURIComponent(id)}`;
+  return {
+    title,
+    description,
+    alternates: { canonical: url },
+    openGraph: { type: "website", locale: "ko_KR", url, siteName: SITE_NAME, title, description },
+    twitter: { card: "summary_large_image", title, description },
+  };
+}
+
+export default async function BrandPage({ params }: PageProps<"/brand/[id]">) {
+  const { id } = await params;
+  const { today, brand, accent, events } = await loadBrandPage(id);
+  if (!brand) notFound();
+
+  const color = catVar(brand.category);
+  const accentColor = accent ?? color;
+  const next = pickNextEvent(events, today);
+  const patterns = DEFAULT_PATTERNS.filter((p) => p.brandId === id);
+  const predicted = next ? null : nextPatternEvent(patterns, today);
+  const { upcoming, past } = splitEvents(events, today);
+
+  return (
+    <main className="mx-auto w-full max-w-3xl px-4 py-5 sm:px-6">
+      <nav aria-label="이동 경로" className="mb-4 flex items-center gap-1.5 text-sm text-muted">
+        <Link href="/" className="inline-flex items-center gap-1 hover:text-foreground">
+          <ArrowLeft className="size-4" /> 세일 달력
+        </Link>
+        <span aria-hidden>/</span>
+        <span className="text-foreground">{brand.name}</span>
+      </nav>
+
+      <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <h1 className="text-2xl font-bold" style={{ color: accentColor }}>
+          {brand.name}
+        </h1>
+        <span className="rounded-full border px-2 py-0.5 text-xs text-muted">{CATEGORY_LABEL[brand.category]}</span>
+        <a
+          href={brand.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="ml-auto inline-flex items-center gap-1 text-sm text-muted underline-offset-2 hover:text-foreground hover:underline"
+        >
+          공식 사이트 <ExternalLink className="size-3.5" />
+        </a>
+      </header>
+
+      <section
+        aria-labelledby="next-sale"
+        className="mt-5 rounded-2xl border bg-surface p-4 sm:p-5"
+        style={{ borderColor: `color-mix(in oklab, ${accentColor} 40%, var(--border))` }}
+      >
+        <h2 id="next-sale" className="text-sm font-semibold text-muted">
+          다음 세일
+        </h2>
+        {next ? (
+          <Hero event={next} today={today} />
+        ) : predicted ? (
+          <div className="mt-2">
+            <p className="text-xl font-bold leading-tight sm:text-2xl">{displayTitle(predicted.title)}</p>
+            <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+              <span className="font-medium">{rangeLabel(predicted.start, predicted.end)}</span>
+              <span className="text-xs font-semibold">{ddayText(predicted.start, predicted.end, today)}</span>
+              <span className="rounded-full border border-dashed px-2 py-0.5 text-[11px] font-semibold text-muted">예상 (정기 패턴)</span>
+            </p>
+            <p className="mt-2 text-xs leading-relaxed text-muted">
+              🔁 지난 일정의 반복 주기로 계산한 날짜예요. 공식 발표가 나오면 확정으로 바뀌어요.{" "}
+              <a href={predicted.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-foreground">
+                근거 보기
+              </a>
+            </p>
+          </div>
+        ) : (
+          <p className="mt-2 text-base text-muted">아직 알려진 일정이 없어요.</p>
+        )}
+        <Button variant="outline" className="mt-4 w-full sm:w-auto" asChild>
+          <Link href={`/?brand=${encodeURIComponent(id)}`}>
+            <Bell /> 이 브랜드 알림 받기
+          </Link>
+        </Button>
+      </section>
+
+      <section aria-labelledby="upcoming" className="mt-8">
+        <h2 id="upcoming" className="mb-3 text-lg font-bold">
+          올해 일정
+        </h2>
+        {upcoming.length === 0 ? (
+          <p className="rounded-xl border border-dashed p-4 text-sm text-muted">등록된 앞으로의 일정이 없어요.</p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {upcoming.map((e) => (
+              <li key={e.id}>
+                <EventRow event={e} today={today} color={color} accent={accentColor} initial={brand.name.slice(0, 1)} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section aria-labelledby="patterns" className="mt-8">
+        <h2 id="patterns" className="mb-3 text-lg font-bold">
+          정기 세일 패턴
+        </h2>
+        {patterns.length === 0 ? (
+          <p className="rounded-xl border border-dashed p-4 text-sm text-muted">아직 파악된 정기 패턴이 없어요.</p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {patterns.map((p) => (
+              <li key={p.title} className="rounded-xl border bg-surface p-3">
+                <p className="font-semibold">{displayTitle(p.title)}</p>
+                <p className="mt-0.5 text-sm text-muted">{describePattern(p)}</p>
+                <a
+                  href={p.sourceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-1 inline-block text-xs text-muted underline underline-offset-2 hover:text-foreground"
+                >
+                  근거 보기
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section aria-labelledby="past" className="mt-8">
+        <h2 id="past" className="mb-3 text-lg font-bold">
+          지난 일정
+        </h2>
+        {past.length === 0 ? (
+          <p className="rounded-xl border border-dashed p-4 text-sm text-muted">기록된 지난 일정이 없어요.</p>
+        ) : (
+          <ul className="divide-y rounded-xl border bg-surface">
+            {past.map((e) => (
+              <li key={e.id} className="flex flex-col gap-0.5 px-3 py-2.5">
+                <a href={e.sourceUrl} target="_blank" rel="noopener noreferrer" className="truncate font-medium hover:underline">
+                  {displayTitle(e.title)}
+                </a>
+                <span className="text-xs text-muted">
+                  {rangeLabel(e.start, e.end)}
+                  {e.discount ? ` · ${e.discount}` : ""}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <p className="mt-8 text-center text-xs text-muted">
+        <Link href="/" className="underline underline-offset-2 hover:text-foreground">
+          전체 세일 달력으로 돌아가기
+        </Link>
+      </p>
+    </main>
+  );
+}
+
+function Hero({ event, today }: { event: SaleEvent; today: string }) {
+  const evidence = evidenceOf(event);
+  return (
+    <div className="mt-2">
+      <p className="text-xl font-bold leading-tight sm:text-2xl">{displayTitle(event.title)}</p>
+      <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+        <span className="font-medium">{rangeLabel(event.start, event.end)}</span>
+        <span className="text-xs font-semibold">{ddayText(event.start, event.end, today)}</span>
+        <StatusPill event={event} />
+      </p>
+      {event.discount && <p className="mt-2 text-sm font-semibold">{event.discount}</p>}
+      <p className="mt-2 text-xs text-muted">
+        {evidence.line} ·{" "}
+        <a href={event.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-foreground">
+          출처 보기
+        </a>
+      </p>
+    </div>
+  );
+}
+
+function EventRow({ event, today, color, accent, initial }: { event: SaleEvent; today: string; color: string; accent: string; initial: string }) {
+  return (
+    <a
+      href={event.sourceUrl}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="flex items-center gap-3 rounded-xl border bg-surface p-3 transition hover:border-[color:var(--c)]"
+      style={{ "--c": color } as React.CSSProperties}
+    >
+      <span
+        className="grid size-10 shrink-0 place-items-center rounded-lg text-sm font-bold"
+        style={{ backgroundColor: `color-mix(in oklab, ${color} 18%, transparent)`, color: accent }}
+      >
+        {initial}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-semibold">{displayTitle(event.title)}</span>
+        <span className="mt-0.5 block text-xs text-muted">
+          {rangeLabel(event.start, event.end)} · {evidenceOf(event).short}
+        </span>
+        {event.discount && <span className="mt-0.5 block truncate text-xs font-medium">{event.discount}</span>}
+      </span>
+      <span className="flex shrink-0 flex-col items-end gap-1.5">
+        <TimingLabel event={event} today={today} />
+        <StatusPill event={event} />
+      </span>
+    </a>
+  );
+}

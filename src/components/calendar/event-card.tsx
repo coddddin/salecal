@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useBrands } from "@/components/brands-context";
 import { CATEGORY_LABEL } from "@/data/brands";
 import type { SaleEvent } from "@/data/types";
@@ -38,10 +39,8 @@ export function EventCard({ event, today, onClick }: { event: SaleEvent; today: 
   const color = catVar(brand?.category ?? "marketplace");
   const accent = accents[event.brandId] ?? color;
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="group flex w-full items-center gap-3 rounded-xl border bg-surface p-3 text-left transition hover:border-[color:var(--c)]"
+    <div
+      className="group relative flex w-full items-center gap-3 rounded-xl border bg-surface p-3 text-left transition hover:border-[color:var(--c)]"
       style={{ "--c": color } as React.CSSProperties}
     >
       <span
@@ -52,18 +51,32 @@ export function EventCard({ event, today, onClick }: { event: SaleEvent; today: 
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5 text-xs text-muted">
-          <span className="font-semibold" style={{ color: accent }}>
-            {brand?.name}
-          </span>
+          {brand ? (
+            <Link
+              href={`/brand/${encodeURIComponent(brand.id)}`}
+              prefetch={false}
+              className="relative z-10 font-semibold hover:underline"
+              style={{ color: accent }}
+              title={`${brand.name} 세일 일정 보기`}
+            >
+              {brand.name}
+            </Link>
+          ) : null}
           · {brand && CATEGORY_LABEL[brand.category]}
         </span>
-        <span className="mt-0.5 block truncate font-semibold">{displayTitle(event.title)}</span>
+        <button
+          type="button"
+          onClick={onClick}
+          className="mt-0.5 block w-full truncate text-left font-semibold outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-accent"
+        >
+          {displayTitle(event.title)}
+        </button>
         <span className="mt-0.5 block text-xs text-muted">{rangeLabel(event.start, event.end)} · {evidenceOf(event).short}</span>
       </span>
       <span className="flex shrink-0 flex-col items-end gap-1.5">
         <TimingLabel event={event} today={today} />
         <StatusPill event={event} />
       </span>
-    </button>
+    </div>
   );
 }

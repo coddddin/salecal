@@ -27,6 +27,8 @@ const subscribeNarrow = (cb: () => void) => {
   mq.addEventListener("change", cb);
   return () => mq.removeEventListener("change", cb);
 };
+const subscribeNone = () => () => {};
+const readBrandParam = () => new URLSearchParams(window.location.search).get("brand");
 const isNarrow = () => window.matchMedia(NARROW).matches;
 
 export function SaleCalendar({ events, today, isSample }: { events: SaleEvent[]; today: string; isSample: boolean }) {
@@ -43,11 +45,18 @@ export function SaleCalendar({ events, today, isSample }: { events: SaleEvent[];
   const view: View = chosenView ?? (narrow ? "list" : "month");
   const [sheet, setSheet] = useState<SheetState>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [filters, setFilters] = useState<FilterState>({
-    categories: new Set(CATEGORIES.map((c) => c.id)),
-    brands: new Set(),
-    includeExpected: true,
-  });
+  // ?brand=<id> 로 들어오면 그 브랜드만 먼저 선택 ("/"를 정적으로 두려고 브라우저 주소에서 읽는다)
+  const urlBrand = useSyncExternalStore(subscribeNone, readBrandParam, () => null);
+  const [edited, setFilters] = useState<FilterState | null>(null);
+  const filters = useMemo<FilterState>(
+    () =>
+      edited ?? {
+        categories: new Set(CATEGORIES.map((c) => c.id)),
+        brands: new Set(urlBrand && byId[urlBrand] ? [urlBrand] : []),
+        includeExpected: true,
+      },
+    [edited, urlBrand, byId],
+  );
 
   const toggleTheme = () => {
     const next = !document.documentElement.classList.contains("dark");

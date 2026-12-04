@@ -1,6 +1,7 @@
 "use client";
 
-import { Bell, BellOff, CalendarPlus, ExternalLink } from "lucide-react";
+import { Bell, BellOff, CalendarDays, CalendarPlus, ExternalLink } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
@@ -61,9 +62,11 @@ function EventDetail({ event, today }: { event: SaleEvent; today: string }) {
   return (
     <>
       <div className="flex items-center gap-2 text-sm">
-        <span className="font-semibold" style={{ color: accent }}>
-          {brand?.name}
-        </span>
+        {brand ? (
+          <Link href={`/brand/${encodeURIComponent(brand.id)}`} className="font-semibold hover:underline" style={{ color: accent }}>
+            {brand.name}
+          </Link>
+        ) : null}
         <span className="text-muted">· {brand && CATEGORY_LABEL[brand.category]}</span>
         {event.origin === "auto" && (
           <span className="ml-auto mr-8 rounded-full bg-surface-2 px-2 py-0.5 text-[11px] text-muted" title="공식 공지에서 자동으로 수집한 일정">
@@ -127,6 +130,13 @@ function EventDetail({ event, today }: { event: SaleEvent; today: string }) {
           </Button>
           <FollowButton brandId={event.brandId} />
         </div>
+        {brand && (
+          <Button variant="ghost" asChild>
+            <Link href={`/brand/${encodeURIComponent(brand.id)}`}>
+              <CalendarDays /> {brand.name} 브랜드 페이지
+            </Link>
+          </Button>
+        )}
         <FollowHint brandId={event.brandId} />
         {!event.sample && <ReportButton eventId={event.id} />}
       </div>
