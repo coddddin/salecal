@@ -2,7 +2,7 @@ import { COUPANG_NEWSROOM_URL, DEFAULT_PATTERNS, DEFAULT_SOURCES, MUSINSA_NEWSRO
 import type { Pattern, Source } from "../src/data/types";
 import type { Store } from "./store";
 
-export const sourceKey = (s: Omit<Source, "id">) => `source:${s.kind ?? "page"}|${s.brandId}|${s.follow || s.kind === "news" || s.kind === "rss" ? s.query : s.url}`;
+export const sourceKey = (s: Omit<Source, "id">) => `source:${s.kind ?? "page"}|${s.brandId}|${s.follow || s.kind === "news" || s.kind === "rss" || s.kind === "discover" ? s.query : s.url}`;
 export const patternKey = (p: Omit<Pattern, "id">) => `pattern:${p.brandId}|${p.title}`;
 
 /** 기본값에서 빠진(더 이상 쓰지 않는) 항목. 남아 있으면 한 번 지운다 */

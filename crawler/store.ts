@@ -69,7 +69,8 @@ export class MemoryStore implements Store {
     Object.assign(this.data.sources.find((s) => s.id === id)!, patch);
   }
   async events() {
-    return this.data.events;
+    // 복사본 (수집기가 목록에 직접 추가하므로 같은 배열을 주면 두 번 들어간다. 문서 객체는 공유)
+    return [...this.data.events];
   }
   async createEvent(e: Omit<SaleEvent, "id">) {
     const id = `auto-${this.data.events.length + 1}`;

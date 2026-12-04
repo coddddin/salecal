@@ -12,6 +12,11 @@ export interface Brand {
   name: string;
   category: CategoryId;
   url: string;
+  /**
+   * 기사에서 이 브랜드를 가리키는 이름들 (예: G마켓 → ["G마켓", "지마켓", "Gmarket"]). 첫 번째가 대표 이름.
+   * 새 행사 찾기(discover)에서 브랜드 언급 판정과 행사명 앞 브랜드명 제거에 쓴다
+   */
+  aliases?: string[];
 }
 
 /**
@@ -58,8 +63,11 @@ export interface SaleEvent {
 export interface Source {
   id: string;
   brandId: string;
-  /** page = 공지·이벤트 페이지(기본), news = 뉴스 검색, rss = RSS 피드(커뮤니티·블로그·보도자료) */
-  kind?: "page" | "news" | "rss";
+  /**
+   * page = 공지·이벤트 페이지(기본), news = 뉴스 검색, rss = RSS 피드(커뮤니티·블로그·보도자료),
+   * discover = 새 행사 찾기 (브랜드 이름으로 뉴스를 검색해 아직 모르는 행사 이름을 찾는다. eventName 없음)
+   */
+  kind?: "page" | "news" | "rss" | "discover";
   /** page: 공지·이벤트 목록 페이지 / news: 브랜드 홈페이지(표시용) / rss: 피드 주소 */
   url: string;
   /**
@@ -125,6 +133,8 @@ export interface Pattern {
   enabled: boolean;
   /** 근거 링크 (기사, 공식 공지 등). 예상 일정의 출처로 표시 */
   sourceUrl: string;
+  /** 수집기가 반복을 발견해 제안한 패턴 (꺼진 채로 만들어지고, 관리자가 켜면 사용) */
+  suggested?: boolean;
 }
 
 /**

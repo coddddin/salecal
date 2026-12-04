@@ -1,9 +1,11 @@
 import { createHash } from "node:crypto";
-import type { SaleEvent, Source } from "../src/data/types";
+import { BRAND_BY_ID, BRANDS } from "../src/data/brands";
+import type { Pattern, SaleEvent, Source } from "../src/data/types";
 import { addDays, diffDays } from "../src/lib/dates";
 import { classify, type Decision } from "./classify";
 import { extractDiscount } from "./discount";
 import { extractEvents, type Extracted } from "./extract";
+import { extractSaleNames, nameKey } from "./names";
 import type { Fetcher } from "./fetch";
 import { articleSnippets, countLinks, findEventLinks, findLinksByText, htmlToText, publishedDate } from "./html";
 import { parseFeed, type NewsItem } from "./news";
@@ -75,6 +77,10 @@ export interface RunSummary {
   candidates: number;
   hidden: string[];
   siteRequests: { id: string; status: string }[];
+  /** 새 행사 찾기(discover)로 처음 등록한 행사 */
+  discovered: { brandId: string; name: string; start: string; end: string }[];
+  /** 반복이 보여 꺼진 채로 제안한 패턴 ("브랜드|행사명") */
+  suggestedPatterns: string[];
 }
 
 export interface Deps {
@@ -88,6 +94,30 @@ export const NEAR_RANGE_DAYS = 2;
 export const UNSUPPORTED_RUNS_TO_HIDE = 3;
 
 type NewsGroup = RangeGroup<{ item: NewsItem; src: Source }>;
+
+/** 새 행사 찾기: 기사에서 찾은 행사 이름 하나의 증거 */
+interface DiscoveredName {
+  /** 기사에 나온 모양 (가장 많이 나온 것을 표시용으로) */
+  forms: string[];
+  /** 이름을 언급한 언론사 (날짜가 없어도) */
+  publishers: Set<string>;
+  /** 이름 + 기간을 함께 보도한 묶음 (기간별) */
+  groups: Map<string, NewsGroup>;
+}
+
+/** 반복 제안: 시작일(매월 며칠)이 이 일 수 안쪽으로 모이면 같은 주기로 본다 */
+export const RECUR_DAY_TOLERANCE = 3;
+
+/** 브랜드를 부르는 이름들 (brands.ts의 aliases + 이름). 모르는 브랜드면 검색어에서 "할인 행사" 등을 뗀 말 */
+export function aliasesOf(brandId: string, query?: string): string[] {
+  const b = BRAND_BY_ID[brandId];
+  const fromQuery = query?.replace(/\s*(할인\s*행사|할인|세일|행사|이벤트)\s*$/, "").trim();
+  const list = [...(b?.aliases ?? []), ...(b ? [b.name] : []), ...(!b && fromQuery ? [fromQuery] : [])];
+  return [...new Set(list.filter((a) => a.trim().length >= 2))];
+}
+
+/** 가운데 값 (짝수 개면 아래쪽) */
+const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor((xs.length - 1) / 2)];
 
 interface RangeGroup<T> {
   start: string;
@@ -166,17 +196,24 @@ const near = (a: { start: string; end: string }, b: { start: string; end: string
 
 export async function runCrawl(store: Store, deps: Deps, opts: { today: string; now: string; force?: boolean }): Promise<RunSummary> {
   const { today, now } = opts;
-  const summary: RunSummary = { at: now, sources: [], created: [], confirmed: [], corrected: [], predicted: [], candidates: 0, hidden: [], siteRequests: [] };
+  const summary: RunSummary = { at: now, sources: [], created: [], confirmed: [], corrected: [], predicted: [], candidates: 0, hidden: [], siteRequests: [], discovered: [], suggestedPatterns: [] };
   const events: SaleEvent[] = await store.events();
   /** pool = 브랜드 + 행사명. 같은 브랜드라도 행사가 다르면 따로 판정 (컬리푸드페스타 ≠ 컬리뷰티페스타) */
   const evidence: { src: Source; pool: string; groups: NewsGroup[]; stats: string; matched: number }[] = [];
 
-  // 1) 감시 대상 확인 (공지 페이지, 뉴스 검색)
-  for (const src of await store.sources()) {
-    const res = src.kind === "news" || src.kind === "rss" ? await collectNews(src) : await checkPage(src);
+  /** 새 행사 찾기 증거: 감시 대상별로 행사 이름 → 기간 묶음 */
+  const discoverEvidence: { src: Source; stats: string; names: Map<string, DiscoveredName> }[] = [];
+
+  // 1) 감시 대상 확인 (공지 페이지, 뉴스 검색, 새 행사 찾기)
+  const activeSources = await store.sources();
+  for (const src of activeSources) {
+    const res =
+      src.kind === "news" || src.kind === "rss" ? await collectNews(src) : src.kind === "discover" ? await collectDiscover(src) : await checkPage(src);
     summary.sources.push({ id: src.id, ...res });
   }
   await decideNews();
+  // 감시 중인 행사의 판정이 끝난 뒤에 (이미 등록된 일정은 중복으로 만들지 않도록)
+  await decideDiscover();
 
   // 2) 반복 패턴·작년 일정으로 예상 일정 채우기 (수집 결과를 반영한 뒤에)
   for (const e of predictEvents(await store.patterns(), events, today, now)) {
@@ -626,6 +663,273 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
       ` → 열람 ${opened}개` +
       (old ? ` (오래된 글 ${old}개 제외)` : "");
     return { found: out, stats };
+  }
+
+  /**
+   * 새 행사 찾기 증거 모으기 (판정은 decideDiscover).
+   * 브랜드 이름으로 검색한 최근 기사 중 제목·요약에 브랜드가 나온 것에서 따옴표 속 행사 이름을 뽑고,
+   * 이름이 나온 문장(없으면 같은 글의 다른 줄, 그래도 없으면 기사 본문의 이름 주변)에서 기간을 찾는다.
+   */
+  async function collectDiscover(src: Source): Promise<{ status: string; found?: number }> {
+    try {
+      const query = src.query?.trim();
+      if (!query) throw new Error("검색어가 없음");
+      const aliases = aliasesOf(src.brandId, query);
+      if (!aliases.length) throw new Error("브랜드 이름을 모름");
+      let all: NewsItem[];
+      let providers = "";
+      if (deps.news.searchDetailed) {
+        const r = await deps.news.searchDetailed(query);
+        all = r.items;
+        providers = describeStats(r.stats);
+      } else {
+        all = await deps.news.search(query);
+      }
+      const relayed = all.filter((it) => isAggregator(it.publisher)).length;
+      const items = all.filter((it) => {
+        if (isAggregator(it.publisher)) return false;
+        const age = diffDays(it.date, today);
+        const hay = norm(`${it.title} ${it.description}`);
+        return age >= 0 && age <= NEWS_MAX_AGE_DAYS && aliases.some((a) => hay.includes(norm(a)));
+      });
+      // 다른 브랜드 이름·행사명 (다른 회사 행사를 이 브랜드 것으로 잡지 않도록)
+      const otherAliases = BRANDS.filter((b) => b.id !== src.brandId).flatMap((b) => (b.aliases ?? [b.name]).filter((a) => a.length >= 2));
+      const otherNames = new Set(
+        activeSources.filter((s) => s.brandId !== src.brandId && s.kind !== "discover" && s.query).map((s) => nameKey(eventNameOf(s))),
+      );
+      const mentions = (text: string, list: string[]) => list.some((a) => norm(text).includes(norm(a)));
+
+      const names = new Map<string, DiscoveredName>();
+      let articlesRead = 0;
+      let rendered = 0;
+      for (const it of items) {
+        const text = `${it.title}\n${it.description}`;
+        const found = extractSaleNames(text, aliases).filter(
+          (n) =>
+            !(mentions(n.sentence, otherAliases) && !mentions(n.sentence, aliases)) &&
+            !mentions(n.name, otherAliases) &&
+            !otherNames.has(nameKey(n.name)),
+        );
+        if (!found.length) continue;
+        let body: string | null | undefined; // undefined = 아직 안 엶, null = 못 엶
+        const byName = new Map<string, string[]>();
+        for (const n of found) byName.set(nameKey(n.name), [...(byName.get(nameKey(n.name)) ?? []), n.name]);
+        for (const [key, forms] of byName) {
+          const d = names.get(key) ?? { forms: [], publishers: new Set<string>(), groups: new Map<string, NewsGroup>() };
+          d.forms.push(...forms);
+          d.publishers.add(it.publisher);
+          names.set(key, d);
+
+          // 1) 이름이 나온 문장 2) 같은 글에서 이름이 나온 다른 줄 3) 기사 본문의 이름 주변
+          const sentences = found.filter((n) => nameKey(n.name) === key).map((n) => n.sentence);
+          let ranges = sentences.flatMap((s) => extractEvents(s, today, { refDate: it.date }));
+          if (!ranges.length) {
+            const lines = text.split(/\n+/).filter((l) => norm(l).includes(key));
+            ranges = extractEvents(lines.join("\n"), today, { refDate: it.date });
+          }
+          let snippet = "";
+          if (!ranges.length) {
+            if (body === undefined) body = await openArticle(it.link);
+            if (body) {
+              snippet = articleSnippets(body, forms[0]);
+              ranges = extractEvents(snippet, today, { refDate: it.date });
+            }
+          }
+          // 기사 하나가 말하는 할인 정보 (제목·요약·본문 발췌, 뉴스 감시와 같은 방식)
+          const discount = extractDiscount(`${text}\n${snippet}`);
+          for (const x of ranges) {
+            if (x.cancelled || diffDays(x.start, x.end) > 60 || x.end < today) continue;
+            const rk = `${x.start}|${x.end}`;
+            const g = d.groups.get(rk) ?? { start: x.start, end: x.end, publishers: new Set<string>(), first: { item: it, src } };
+            g.publishers.add(it.publisher);
+            if (!g.latest || it.date > g.latest) g.latest = it.date;
+            if (discount) (g.discounts ??= []).push(discount);
+            d.groups.set(rk, g);
+          }
+        }
+      }
+      const stats =
+        `기사 ${all.length}건` +
+        (providers ? `(${providers})` : "") +
+        (relayed ? ` (중계 사이트 ${relayed}건 제외)` : "") +
+        ` → 브랜드 언급 ${items.length}건` +
+        (articlesRead ? ` (본문 ${articlesRead}건 열람${rendered ? `, 그중 Google 링크 ${rendered}건 브라우저` : ""})` : "") +
+        ` → 행사 이름 ${names.size}개`;
+      discoverEvidence.push({ src, stats, names });
+      await store.updateSource(src.id, { lastCheckedAt: now, lastHash: sha(items.map((i) => i.link).sort().join("|")), lastError: "" });
+      return { status: "collected", found: names.size };
+
+      /** 기사 원문 열기 (뉴스와 같은 제한: 감시 대상당 NEWS_MAX_ARTICLES, 그중 Google 링크는 NEWS_MAX_RENDERED) */
+      async function openArticle(link: string): Promise<string | null> {
+        const mode = articleOpenMode(link);
+        const canOpen = mode === "plain" || (mode === "render" && rendered < NEWS_MAX_RENDERED);
+        if (!canOpen || articlesRead >= NEWS_MAX_ARTICLES) return null;
+        try {
+          if (!(await deps.fetcher.allowed(link))) return null;
+          articlesRead++;
+          if (mode === "render") rendered++;
+          return await deps.fetcher.get(link, { render: mode === "render" });
+        } catch {
+          return null; // 기사 하나 못 여는 건 무시
+        }
+      }
+    } catch (err) {
+      return fail(src, err);
+    }
+  }
+
+  /**
+   * 새 행사 찾기 판정 (브랜드 + 행사 이름별로, 같은 브랜드의 모든 discover 증거를 합쳐서).
+   * - 같은 브랜드에 가까운 일정이 이미 있으면 → 근거로만 쓴다 (이름이 같으면 뉴스처럼 유지·확정, 다르면 그대로 둠). 중복 등록 없음
+   * - 언론 NEWS_MIN_PUBLISHERS곳 이상 + 가장 많이 보도된 기간 → 등록 + 그 이름을 감시하는 뉴스 검색 추가
+   * - 그 밖 → 관리자 승인 대기 ("새 행사 발견 (언론 N곳)")
+   * 이름마다 지난 일정이 같은 날짜 무렵 반복되면 꺼진 패턴으로 제안한다 (suggestPattern).
+   */
+  async function decideDiscover() {
+    const brands = new Map<string, typeof discoverEvidence>();
+    for (const ev of discoverEvidence) brands.set(ev.src.brandId, [...(brands.get(ev.src.brandId) ?? []), ev]);
+    for (const [brandId, list] of brands) {
+      const aliases = aliasesOf(brandId, list[0].src.query);
+      // 같은 브랜드의 discover 증거를 이름별로 합친다
+      const merged = new Map<string, DiscoveredName>();
+      for (const ev of list) {
+        for (const [key, d] of ev.names) {
+          const m = merged.get(key) ?? { forms: [], publishers: new Set<string>(), groups: new Map<string, NewsGroup>() };
+          m.forms.push(...d.forms);
+          d.publishers.forEach((p) => m.publishers.add(p));
+          for (const [rk, g] of d.groups) {
+            const x = m.groups.get(rk);
+            if (x) {
+              g.publishers.forEach((p) => x.publishers.add(p));
+              if (g.latest && (!x.latest || g.latest > x.latest)) x.latest = g.latest;
+              if (g.discounts?.length) x.discounts = [...(x.discounts ?? []), ...g.discounts];
+            } else m.groups.set(rk, { ...g, publishers: new Set(g.publishers), ...(g.discounts ? { discounts: [...g.discounts] } : {}) });
+          }
+          merged.set(key, m);
+        }
+      }
+
+      let created = 0;
+      let pending = 0;
+      let existing = 0;
+      let skipped = 0;
+      const suggested: string[] = [];
+      for (const [key, d] of merged) {
+        const name = mostFrequent(d.forms) ?? d.forms[0];
+        const ranked = clusterRanges([...d.groups.values()]);
+        const trusted = (i: number) =>
+          i === 0 && ranked[0].publishers.size >= NEWS_MIN_PUBLISHERS && (ranked[1]?.publishers.size ?? 0) < ranked[0].publishers.size;
+        for (const [i, g] of ranked.entries()) {
+          const n = g.publishers.size;
+          const discount = mostFrequent(g.discounts);
+          const x: Extracted = {
+            title: name,
+            start: g.start,
+            end: g.end,
+            snippet: `[${[...g.publishers].join(", ")}] ${g.first.item.title}`.slice(0, 200),
+            hasKeyword: true,
+            ...(discount ? { discount } : {}),
+          };
+          const reason = `새 행사 발견 (언론 ${n}곳)`;
+          const visible = events.filter((e) => !e.hidden);
+          const related = visible.find(
+            (e) => e.brandId === brandId && ((e.start <= x.end && e.end >= x.start) || Math.abs(diffDays(e.start, x.start)) <= 7),
+          );
+          if (related) {
+            if (nameKey(related.title) === key) {
+              // 같은 이름의 일정: 뉴스 감시와 똑같이 유지·확정 (날짜가 다르면 승인 대기)
+              const dec = classify(x, { brandId, official: trusted(i), today, existing: [related], untrustedReason: reason });
+              const kind = await apply(x, dec, g.first.src, g.first.item.link, "news", g.latest);
+              if (kind === "candidate") pending++;
+              else if (kind === "skip") skipped++;
+              else existing++;
+            } else existing++; // 이름이 다른 가까운 일정: 같은 행사를 다르게 부른 것일 수 있어 새로 만들지 않음
+            continue;
+          }
+          // 신고·취소 등으로 숨긴 같은 이름 일정은 되살리지 않는다
+          if (events.some((e) => e.hidden && e.brandId === brandId && nameKey(e.title) === key && near(e, x))) {
+            skipped++;
+            continue;
+          }
+          const dec = classify(x, { brandId, official: trusted(i), today, existing: [], untrustedReason: reason });
+          const kind = await apply(x, dec, g.first.src, g.first.item.link, "news", g.latest);
+          if (kind === "create") {
+            created++;
+            summary.discovered.push({ brandId, name, start: x.start, end: x.end });
+            await addTrackingSource(brandId, name, aliases, g.first.src.url);
+          } else if (kind === "candidate") pending++;
+          else skipped++;
+        }
+        if (await suggestPattern(brandId, name)) suggested.push(name);
+      }
+
+      const top = [...merged.values()]
+        .sort((a, b) => b.publishers.size - a.publishers.size)
+        .slice(0, 3)
+        .map((d) => `${mostFrequent(d.forms) ?? d.forms[0]} ${d.publishers.size}곳`)
+        .join(", ");
+      const verdict =
+        (top ? ` (${top}${merged.size > 3 ? ", …" : ""})` : "") +
+        ` → 등록 ${created} · 대기 ${pending} · 기존 일정 근거 ${existing}` +
+        (skipped ? ` · 제외 ${skipped}` : "") +
+        (suggested.length ? ` · 반복 패턴 제안 ${suggested.join(", ")}` : "");
+      for (const ev of list) await store.updateSource(ev.src.id, { lastChangedAt: now, lastResult: `${ev.stats}${verdict}` });
+    }
+  }
+
+  /** 새로 등록한 행사 이름을 감시하는 뉴스 검색 추가 (같은 이름을 이미 감시하면 그대로) */
+  async function addTrackingSource(brandId: string, name: string, aliases: string[], url: string) {
+    // 띄어쓰기가 있거나 짧은 이름은 흔한 말일 수 있어 브랜드 이름을 붙인다
+    const query = /\s/.test(name) || name.length < 4 ? `${aliases[0]} ${name}` : name;
+    const have = (await store.allSources()).some(
+      (s) =>
+        s.brandId === brandId &&
+        s.kind !== "discover" &&
+        (nameKey(eventNameOf(s)) === nameKey(name) || nameKey(s.query ?? "") === nameKey(query)),
+    );
+    if (have) return;
+    await store.addSource({ brandId, kind: "news", url, query, eventName: name, official: false, enabled: true });
+  }
+
+  /**
+   * 같은 이름의 일정이 서로 다른 달에 2번 이상, 매월 비슷한 날(±RECUR_DAY_TOLERANCE)에 열렸으면
+   * 꺼진 반복 패턴으로 제안한다 (브랜드+이름당 한 번. 관리자가 지워도 다시 만들지 않음).
+   */
+  async function suggestPattern(brandId: string, name: string): Promise<boolean> {
+    const key = nameKey(name);
+    const byMonth = new Map<string, SaleEvent>();
+    for (const e of events) {
+      if (e.brandId !== brandId || e.sample || e.origin === "pattern" || e.hidden || nameKey(e.title) !== key) continue;
+      const ym = e.start.slice(0, 7);
+      if (!byMonth.has(ym)) byMonth.set(ym, e);
+    }
+    if (byMonth.size < 2) return false;
+    const occ = [...byMonth.values()];
+    const mid = median(occ.map((e) => Number(e.start.slice(8, 10))));
+    const close = occ.filter((e) => Math.abs(Number(e.start.slice(8, 10)) - mid) <= RECUR_DAY_TOLERANCE);
+    if (close.length < 2) return false;
+
+    const mark = `suggested-pattern:${brandId}|${key}`;
+    const applied = await store.appliedDefaults();
+    if (applied.includes(mark)) return false;
+    const patterns = await store.allPatterns();
+    if (!patterns.some((p) => p.brandId === brandId && nameKey(p.title) === key)) {
+      const latest = close.reduce((a, b) => (b.start > a.start ? b : a));
+      const p: Omit<Pattern, "id"> = {
+        brandId,
+        title: name,
+        months: [...new Set(close.map((e) => Number(e.start.slice(5, 7))))].sort((a, b) => a - b),
+        startDay: median(close.map((e) => Number(e.start.slice(8, 10)))),
+        days: median(close.map((e) => diffDays(e.start, e.end) + 1)),
+        enabled: false,
+        sourceUrl: latest.sourceUrl,
+        suggested: true,
+      };
+      await store.addPattern(p);
+      summary.suggestedPatterns.push(`${brandId}|${name}`);
+    }
+    await store.setAppliedDefaults([...applied, mark].sort());
+    return summary.suggestedPatterns.includes(`${brandId}|${name}`);
   }
 
   async function testSiteRequest(id: string, url: string): Promise<string> {
