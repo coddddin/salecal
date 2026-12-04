@@ -1,6 +1,42 @@
+import { BRAND_BY_ID } from "./brands";
 import type { Pattern, Source } from "./types";
 
 type NewSource = Omit<Source, "id">;
+
+/** 새 행사 찾기 기본 검색어: "<대표 이름> 할인 행사" */
+export const discoverQuery = (alias: string) => `${alias} 할인 행사`;
+
+/**
+ * 새 행사 찾기: 브랜드 이름으로 기사를 검색해 아직 감시하지 않는 행사 이름(예: G마켓 '월첫세일')을 찾는다.
+ * 언론 2곳 이상이 같은 기간을 보도하면 등록하고 그 이름을 따로 감시하는 뉴스 검색을 추가한다.
+ */
+const discover = (brandId: string): NewSource => {
+  const b = BRAND_BY_ID[brandId];
+  return {
+    brandId,
+    kind: "discover",
+    url: b.url,
+    query: discoverQuery(b.aliases?.[0] ?? b.name),
+    official: false,
+    enabled: true,
+  };
+};
+
+/** 새 행사 찾기를 켜 두는 국내 브랜드 (브랜드당 검색 1번) */
+export const DISCOVER_BRANDS = [
+  "oliveyoung",
+  "musinsa",
+  "29cm",
+  "coupang",
+  "11st",
+  "gmarket",
+  "ohou",
+  "kurly",
+  "ssg",
+  "lotteshopping",
+  "hyundaidept",
+  "ably",
+] as const;
 
 const news = (brandId: string, url: string, query: string): NewSource => ({
   brandId,
@@ -38,6 +74,7 @@ const newsroom = (brandId: string, url: string, query: string): NewSource => ({
  * - Steam: 공식 일정 페이지
  * - 공식 뉴스룸(무신사·29CM 공용, 쿠팡): 보도자료 본문에 기간이 글자로 있음
  * - 뉴스 검색: 대표 정기 세일 이름
+ * - 새 행사 찾기: 국내 브랜드마다 "<브랜드> 할인 행사" 검색 1번 (처음 보는 행사 이름 발견용)
  * - 쿠팡 홈페이지는 봇 차단(403)이라 넣지 않음
  */
 export const DEFAULT_SOURCES: NewSource[] = [
@@ -67,6 +104,7 @@ export const DEFAULT_SOURCES: NewSource[] = [
   news("epic", "https://store.epicgames.com", "에픽게임즈 메가 세일"),
   news("epic", "https://store.epicgames.com", "에픽게임즈 홀리데이 세일"),
   news("playstation", "https://store.playstation.com", "데이즈 오브 플레이"),
+  ...DISCOVER_BRANDS.map(discover),
 ];
 
 const p = (

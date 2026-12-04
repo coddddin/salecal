@@ -1,11 +1,11 @@
 "use client";
 
 import { addDoc, collection, deleteDoc, doc, getDocs, getFirestore, updateDoc, writeBatch } from "firebase/firestore";
-import { ExternalLink, ListPlus, Newspaper, Pencil, Plus, Trash2 } from "lucide-react";
+import { ExternalLink, ListPlus, Newspaper, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useBrands } from "@/components/brands-context";
 import { Button } from "@/components/ui/button";
-import { DEFAULT_PATTERNS, DEFAULT_SOURCES } from "@/data/sources";
+import { DEFAULT_PATTERNS, DEFAULT_SOURCES, discoverQuery } from "@/data/sources";
 import type { Pattern, Source } from "@/data/types";
 import { firebaseApp } from "@/lib/firebase";
 import { cn } from "@/lib/utils";
@@ -85,6 +85,9 @@ export function SourcesTab() {
           <b className="text-foreground">공지 페이지</b>: &lsquo;공식 출처&rsquo;면 찾은 세일을 바로 등록해요. 홈페이지보다 이벤트·공지 목록 페이지가 정확해요.
           <br />
           <b className="text-foreground">뉴스 검색</b>: 최근 30일 기사 제목에 검색어가 있는 것만 보고, 서로 다른 언론사 2곳 이상이 같은 날짜를 보도하면 등록해요.
+          <br />
+          <b className="text-foreground">새 행사 찾기</b>: 브랜드 이름으로 기사를 찾아 따옴표 속 새 행사 이름(예: &lsquo;월첫세일&rsquo;)을 뽑아요. 언론 2곳 이상이면 등록하고 그 이름을 감시하는 뉴스 검색을
+          추가하며, 아니면 &lsquo;승인 대기&rsquo;로 보내요.
         </div>
         {msg && <p className="rounded-lg bg-surface-2 px-3 py-2 text-sm">{msg}</p>}
 
@@ -120,6 +123,11 @@ export function SourcesTab() {
                   <Newspaper className="size-3.5 shrink-0 text-muted" />
                   뉴스 검색 <b>&ldquo;{s.query}&rdquo;</b>
                 </span>
+              ) : s.kind === "discover" ? (
+                <span className="flex min-w-0 flex-1 items-center gap-1.5 text-xs">
+                  <Sparkles className="size-3.5 shrink-0 text-muted" />
+                  새 행사 찾기 <b>&ldquo;{s.query}&rdquo;</b>
+                </span>
               ) : s.kind === "rss" || s.follow ? (
                 <a href={s.url} target="_blank" rel="noopener noreferrer" className="flex min-w-0 flex-1 items-center gap-1.5 text-xs hover:text-foreground">
                   <span className="shrink-0">{s.kind === "rss" ? "RSS" : "뉴스룸"}</span>
@@ -133,7 +141,7 @@ export function SourcesTab() {
                 </a>
               )}
               {s.render && <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] text-muted">브라우저</span>}
-              {s.kind !== "news" && s.official && <span className="rounded-full bg-live/15 px-2 py-0.5 text-[11px] font-semibold text-live">공식</span>}
+              {s.kind !== "news" && s.kind !== "discover" && s.official && <span className="rounded-full bg-live/15 px-2 py-0.5 text-[11px] font-semibold text-live">공식</span>}
               <span className={cn("w-full text-xs", s.lastError ? "text-rose-500" : "text-muted")}>
                 {s.lastError ? s.lastError : `확인 ${ago(s.lastCheckedAt)}${s.lastResult ? ` · ${s.lastResult}` : ""}`}
               </span>
@@ -167,7 +175,7 @@ function SourceForm({
   onSave: (d: Omit<Source, "id">) => void;
   onCancel: () => void;
 }) {
-  const [kind, setKind] = useState<"page" | "news" | "rss">(initial?.kind ?? "page");
+  const [kind, setKind] = useState<NonNullable<Source["kind"]>>(initial?.kind ?? "page");
   const [follow, setFollow] = useState(initial?.follow ?? false);
   const [brandId, setBrandId] = useState(initial?.brandId ?? "");
   const [url, setUrl] = useState(initial?.url ?? "");
@@ -183,6 +191,11 @@ function SourceForm({
     if (!brandId) return setError("브랜드를 골라 주세요.");
     const base = { brandId, enabled: initial?.enabled ?? true };
     const needsQuery = kind !== "page" || follow;
+    if (kind === "discover") {
+      // 행사 이름은 기사에서 찾으므로 eventName 없음. 검색어를 비우면 "<브랜드> 할인 행사"
+      const b = brands.find((x) => x.id === brandId);
+      return onSave({ ...base, kind, url: b?.url ?? "", query: query.trim() || discoverQuery(b?.name ?? brandId), official: false });
+    }
     if (needsQuery && query.trim().length < 2) return setError("검색어를 2자 이상 넣어 주세요. (예: 올영세일)");
     const words = needsQuery ? { query: query.trim(), eventName: eventName.trim() || query.trim() } : {};
     if (kind === "news") {
@@ -203,7 +216,7 @@ function SourceForm({
     <form className="flex flex-col gap-3 rounded-xl border bg-surface p-4" onSubmit={submit}>
       <div className="flex items-center gap-2">
         <b className="mr-auto">{initial ? "수정" : "감시 대상 추가"}</b>
-        {(["page", "news", "rss"] as const).map((k) => (
+        {(["page", "news", "rss", "discover"] as const).map((k) => (
           <button
             key={k}
             type="button"
@@ -211,7 +224,7 @@ function SourceForm({
             onClick={() => setKind(k)}
             className={cn("rounded-lg border px-3 py-1.5 text-xs", kind === k ? "border-accent bg-accent/10 font-semibold" : "text-muted")}
           >
-            {k === "page" ? "공지 페이지" : k === "news" ? "뉴스 검색" : "RSS (커뮤니티·블로그)"}
+            {k === "page" ? "공지 페이지" : k === "news" ? "뉴스 검색" : k === "rss" ? "RSS (커뮤니티·블로그)" : "새 행사 찾기"}
           </button>
         ))}
       </div>
@@ -223,7 +236,7 @@ function SourceForm({
           </option>
         ))}
       </select>
-      {kind !== "news" && (
+      {kind !== "news" && kind !== "discover" && (
         <input
           className={input}
           value={url}
@@ -232,7 +245,13 @@ function SourceForm({
           aria-label="주소"
         />
       )}
-      {(kind !== "page" || follow) && (
+      {kind === "discover" && (
+        <>
+          <input className={input} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="검색어 (비우면 '브랜드 할인 행사')" aria-label="검색어" />
+          <p className="text-xs text-muted">기사 제목·요약에 브랜드 이름이 나온 것만 보고, 따옴표 속 행사 이름을 찾아요.</p>
+        </>
+      )}
+      {(kind === "news" || kind === "rss" || (kind === "page" && follow)) && (
         <div className="grid gap-2 sm:grid-cols-2">
           <input className={input} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="검색어 (예: 올영세일)" aria-label="검색어" />
           <input className={input} value={eventName} onChange={(e) => setEventName(e.target.value)} placeholder="달력에 보일 이름 (비우면 검색어)" aria-label="행사명" />
@@ -321,6 +340,11 @@ function PatternsSection() {
             />
             <b>{byId[p.brandId]?.name ?? p.brandId}</b>
             <span>{p.title}</span>
+            {p.suggested && (
+              <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[11px] font-semibold text-accent" title="수집기가 반복을 발견해 제안했어요. 맞으면 켜세요.">
+                제안
+              </span>
+            )}
             <span className="text-xs text-muted">
               {p.months.length === 12 ? "매월" : `${p.months.join("·")}월`} {p.startDay}일
               {p.weekday !== undefined ? ` 무렵 ${"일월화수목금토"[p.weekday]}요일` : ""}부터 {p.days}일간

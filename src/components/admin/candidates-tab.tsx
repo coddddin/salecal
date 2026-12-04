@@ -94,6 +94,11 @@ export function CandidatesTab({ onCount }: { onCount: (n: number) => void }) {
         <article key={c.id} className="flex flex-col gap-2 rounded-xl border bg-surface p-4">
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span className="text-xs font-semibold text-muted">{byId[c.brandId]?.name ?? c.brandId}</span>
+            {c.reason.startsWith("새 행사 발견") && (
+              <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[11px] font-semibold text-accent" title="감시하지 않던 행사 이름을 기사에서 찾았어요">
+                NEW
+              </span>
+            )}
             <b>{c.title}</b>
             <span className="text-muted">{rangeLabel(c.start, c.end)}</span>
             <span className="ml-auto rounded-full bg-amber-500/15 px-2 py-0.5 text-xs text-amber-600 dark:text-amber-400">{c.reason}</span>

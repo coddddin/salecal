@@ -15,6 +15,7 @@ export interface RunInfo {
   predicted?: string[];
   corrected?: string[];
   hidden?: string[];
+  discovered?: { brandId: string; name: string }[];
   candidates: number;
   sources: { id: string; status: string }[];
 }
@@ -22,6 +23,7 @@ export interface RunInfo {
 function kindLabel(s: Source) {
   if (s.kind === "news") return "뉴스";
   if (s.kind === "rss") return "RSS";
+  if (s.kind === "discover") return "새 행사 찾기";
   return s.follow ? "뉴스룸" : "공지";
 }
 
@@ -53,7 +55,8 @@ export function DiagnosticsTab({ lastRun }: { lastRun: RunInfo | null }) {
       <div className="rounded-xl border bg-surface px-4 py-3 text-xs leading-relaxed text-muted">
         {lastRun ? (
           <>
-            <b className="text-foreground">마지막 실행</b> {ago(lastRun.at)} · 새 일정 {lastRun.created.length} · 확정 {lastRun.confirmed.length} · 날짜 정정{" "}
+            <b className="text-foreground">마지막 실행</b> {ago(lastRun.at)} · 새 일정 {lastRun.created.length}
+            {lastRun.discovered?.length ? ` (새로 찾은 행사 ${lastRun.discovered.map((d) => d.name).join(", ")})` : ""} · 확정 {lastRun.confirmed.length} · 날짜 정정{" "}
             {lastRun.corrected?.length ?? 0} · 숨김 {lastRun.hidden?.length ?? 0} · 예상 {lastRun.predicted?.length ?? 0} · 승인 대기 +{lastRun.candidates} · 감시{" "}
             {lastRun.sources.length}곳 · 오류 <span className={cn(errorCount > 0 && "font-semibold text-rose-500")}>{errorCount}</span>
           </>
@@ -81,7 +84,7 @@ export function DiagnosticsTab({ lastRun }: { lastRun: RunInfo | null }) {
                 <tr key={s.id} className={cn("align-top", !s.enabled && "opacity-60", s.lastError && "bg-rose-500/5")}>
                   <td className="px-3 py-2 font-semibold whitespace-nowrap">{byId[s.brandId]?.name ?? s.brandId}</td>
                   <td className="px-3 py-2 whitespace-nowrap">{kindLabel(s)}</td>
-                  <td className="max-w-[220px] px-3 py-2 break-all">{s.kind === "news" ? s.query : s.follow ? `“${s.query}” · ${s.url}` : s.url}</td>
+                  <td className="max-w-[220px] px-3 py-2 break-all">{s.kind === "news" || s.kind === "discover" ? s.query : s.follow ? `“${s.query}” · ${s.url}` : s.url}</td>
                   <td className="px-3 py-2 whitespace-nowrap">{s.enabled ? "켜짐" : "꺼짐"}</td>
                   <td className="px-3 py-2 whitespace-nowrap text-muted">{ago(s.lastCheckedAt)}</td>
                   <td className={cn("px-3 py-2", s.lastError ? "text-rose-500" : "text-muted")}>{s.lastError || s.lastResult || "-"}</td>
