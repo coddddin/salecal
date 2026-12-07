@@ -42,9 +42,15 @@ export function KakaoAuthClient() {
     if (!token) return fail("로그인 정보가 없어요. 처음부터 다시 시도해 주세요.");
     if (!app) return fail("Firebase 설정이 없습니다 (.env 확인)");
 
+    // 응답이 너무 오래 없으면 멈춘 채로 두지 않고 다시 시도 안내를 보여 준다
+    const slow = window.setTimeout(() => fail("로그인이 오래 걸리고 있어요. 네트워크를 확인하고 다시 시도해 주세요."), 20_000);
     signInWithCustomToken(getAuth(app), token)
-      .then(() => router.replace(target))
+      .then(() => {
+        window.clearTimeout(slow);
+        router.replace(target);
+      })
       .catch((err: unknown) => {
+        window.clearTimeout(slow);
         const code = err instanceof FirebaseError ? err.code : "";
         console.warn("[auth] 카카오 로그인 실패:", code || err);
         fail(ERRORS[code] ?? `로그인에 실패했어요 (${code || "알 수 없는 오류"})`);
@@ -69,7 +75,8 @@ export function KakaoAuthClient() {
           </div>
         </>
       ) : (
-        <p className="animate-pulse text-sm text-muted" role="status">
+        <p className="flex items-center gap-2 text-sm text-muted" role="status">
+          <span aria-hidden className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
           카카오 로그인 중…
         </p>
       )}
