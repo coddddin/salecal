@@ -46,6 +46,22 @@ export async function listBrandEvents(brandId: string): Promise<{ events: SaleEv
   }
 }
 
+/** 일정 하나 (공유 페이지용). 숨김이거나 없으면 null. Firestore를 못 읽으면 예시 데이터에서 찾는다 */
+export async function getEvent(id: string): Promise<SaleEvent | null> {
+  const fromSeed = () => SEED_EVENTS.find((e) => e.id === id && !e.hidden) ?? null;
+  const app = firebaseApp();
+  if (!app) return fromSeed();
+  try {
+    const snap = await getDoc(doc(getFirestore(app), "events", id));
+    if (!snap.exists()) return fromSeed();
+    const e = { ...(snap.data() as SaleEvent), id: snap.id };
+    return e.hidden ? null : e;
+  } catch (err) {
+    console.error("[events-repo] 일정 읽기 실패, 예시 데이터에서 찾음:", err);
+    return fromSeed();
+  }
+}
+
 /** 기본 브랜드 + Firestore `brands` (요청으로 추가된 사이트, 수정된 정보가 우선) */
 export async function listBrands(): Promise<Brand[]> {
   const app = firebaseApp();
