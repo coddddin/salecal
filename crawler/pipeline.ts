@@ -10,6 +10,7 @@ import type { Fetcher } from "./fetch";
 import { articleSnippets, countLinks, findEventLinks, findLinksByText, htmlToText, publishedDate } from "./html";
 import { parseFeed, type NewsItem } from "./news";
 import { describeStats, type NewsSearch } from "./news";
+import type { HistoryEntry } from "../src/data/history/types";
 import { predictEvents } from "./patterns";
 import type { Store } from "./store";
 
@@ -194,7 +195,8 @@ const eventNameOf = (src: Source) => src.eventName?.trim() || src.query?.trim() 
 const near = (a: { start: string; end: string }, b: { start: string; end: string }) =>
   Math.abs(diffDays(a.start, b.start)) <= NEAR_RANGE_DAYS && Math.abs(diffDays(a.end, b.end)) <= NEAR_RANGE_DAYS;
 
-export async function runCrawl(store: Store, deps: Deps, opts: { today: string; now: string; force?: boolean }): Promise<RunSummary> {
+/** opts.history: 최근 5년 과거 일정 (예상 일정 규칙 학습용, 없으면 쓰지 않음) */
+export async function runCrawl(store: Store, deps: Deps, opts: { today: string; now: string; force?: boolean; history?: HistoryEntry[] }): Promise<RunSummary> {
   const { today, now } = opts;
   const summary: RunSummary = { at: now, sources: [], created: [], confirmed: [], corrected: [], predicted: [], candidates: 0, hidden: [], siteRequests: [], discovered: [], suggestedPatterns: [] };
   const events: SaleEvent[] = await store.events();
@@ -216,7 +218,7 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
   await decideDiscover();
 
   // 2) 반복 패턴·작년 일정으로 예상 일정 채우기 (수집 결과를 반영한 뒤에)
-  for (const e of predictEvents(await store.patterns(), events, today, now)) {
+  for (const e of predictEvents(await store.patterns(), events, today, now, { history: opts.history })) {
     const id = await store.createEvent(e);
     events.push({ ...e, id });
     summary.predicted.push(id);
@@ -333,7 +335,7 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
   async function hideCancelled(x: Extracted, brandId: string): Promise<number> {
     let n = 0;
     for (const e of events) {
-      if (e.brandId !== brandId || e.hidden || e.origin === "manual" || !e.origin) continue;
+      if (e.brandId !== brandId || e.hidden || e.origin === "manual" || e.origin === "history" || !e.origin) continue;
       const sameDates = e.start === x.start && e.end === x.end;
       const sameTitle = norm(e.title.replace(/(cancel+ed|postponed|취소|연기)/gi, "")) === norm(x.title);
       if (sameDates || (sameTitle && e.start <= x.end && e.end >= x.start)) {

@@ -39,8 +39,8 @@ export interface SaleEvent {
   verifiedAt: string;
   /** 개발용 예시 데이터 표시. 실제 일정에는 넣지 않는다. */
   sample?: boolean;
-  /** manual = 관리자 입력, auto = 수집기 자동 등록, pattern = 반복 패턴으로 만든 예상 일정 */
-  origin?: "manual" | "auto" | "pattern";
+  /** manual = 관리자 입력, auto = 수집기 자동 등록, pattern = 반복 패턴으로 만든 예상 일정, history = 과거 기록(src/data/history)에서 옮긴 지난 일정 */
+  origin?: "manual" | "auto" | "pattern" | "history";
   /** "정보가 틀려요" 신고 수 (수집기가 집계) */
   reportCount?: number;
   /** 뉴스 근거가 연속으로 안 보인 실행 횟수 (검색 결과가 실행마다 들쭉날쭉해서 바로 숨기지 않기 위함) */
@@ -52,7 +52,7 @@ export interface SaleEvent {
    * unsupported = 뉴스로 자동 등록했지만 아직 최근인 기사들이 더는 이 날짜를 뒷받침하지 않음
    * (잘못 읽은 날짜 등. 다시 믿을 만한 보도가 나오면 수집기가 되살린다)
    */
-  hiddenReason?: "reports" | "cancelled" | "unsupported";
+  hiddenReason?: "reports" | "cancelled" | "unsupported" | "superseded";
   /** 등록·확인 근거: news = 뉴스·RSS 보도 합의, page = 공식 공지·뉴스룸 페이지 */
   basis?: "news" | "page";
   /** 뉴스 근거일 때, 이 일정을 뒷받침한 가장 최근 기사 날짜 (YYYY-MM-DD) */

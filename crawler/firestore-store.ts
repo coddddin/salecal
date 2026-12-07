@@ -33,6 +33,12 @@ export class FirestoreStore implements Store {
   async updateEvent(id: string, patch: Partial<SaleEvent>) {
     await this.db.collection("events").doc(id).set(patch, { merge: true });
   }
+  async putEvent(id: string, e: Omit<SaleEvent, "id">) {
+    await this.db.collection("events").doc(id).set(e);
+  }
+  async deleteEvent(id: string) {
+    await this.db.collection("events").doc(id).delete();
+  }
   async reportCounts() {
     // events/{id}/reports/{uid} 를 한 번에 조회
     const snap = await this.db.collectionGroup("reports").get();

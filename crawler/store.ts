@@ -7,6 +7,9 @@ export interface Store {
   events(): Promise<SaleEvent[]>;
   createEvent(e: Omit<SaleEvent, "id">): Promise<string>;
   updateEvent(id: string, patch: Partial<SaleEvent>): Promise<void>;
+  /** 정해진 id로 일정을 만들거나 통째로 바꾼다 (과거 기록 동기화용) */
+  putEvent(id: string, e: Omit<SaleEvent, "id">): Promise<void>;
+  deleteEvent(id: string): Promise<void>;
   /** 이벤트별 신고 수 */
   reportCounts(): Promise<Record<string, number>>;
   /** 같은 id가 있으면 덮어쓰지 않음 (중복 후보 방지) */
@@ -79,6 +82,14 @@ export class MemoryStore implements Store {
   }
   async updateEvent(id: string, patch: Partial<SaleEvent>) {
     Object.assign(this.data.events.find((e) => e.id === id)!, patch);
+  }
+  async putEvent(id: string, e: Omit<SaleEvent, "id">) {
+    const i = this.data.events.findIndex((x) => x.id === id);
+    if (i >= 0) this.data.events[i] = { ...e, id };
+    else this.data.events.push({ ...e, id });
+  }
+  async deleteEvent(id: string) {
+    this.data.events = this.data.events.filter((e) => e.id !== id);
   }
   async reportCounts() {
     return this.data.reports;

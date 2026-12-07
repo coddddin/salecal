@@ -110,6 +110,13 @@ export function MonthView({ month, today, events, onSelect, onSelectDay }: Props
                 );
               })}
             </div>
+
+            {/* 지난 날짜: 칸과 그 위의 막대를 함께 어둡게 (클릭은 그대로 통과) */}
+            <div aria-hidden className="pointer-events-none absolute inset-0 grid grid-cols-7">
+              {week.days.map((day) => (
+                <div key={day} className={day < today ? "bg-background/60" : undefined} />
+              ))}
+            </div>
           </div>
         );
       })}

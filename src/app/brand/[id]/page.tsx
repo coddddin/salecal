@@ -7,9 +7,21 @@ import { StatusPill, TimingLabel } from "@/components/calendar/event-card";
 import { brandAccents, catVar } from "@/components/calendar/shared";
 import { Button } from "@/components/ui/button";
 import { CATEGORY_LABEL } from "@/data/brands";
+import { HISTORY } from "@/data/history";
 import { DEFAULT_PATTERNS } from "@/data/sources";
 import type { SaleEvent } from "@/data/types";
-import { brandDescription, ddayText, describePattern, nextPatternEvent, pickNextEvent, splitEvents } from "@/lib/brand-page";
+import {
+  brandDescription,
+  brandHistory,
+  ddayText,
+  describePattern,
+  modeledSeries,
+  nextHistoryEvent,
+  nextPatternEvent,
+  pickNextEvent,
+  splitEvents,
+  type SeriesHistoryView,
+} from "@/lib/brand-page";
 import { rangeLabel, todayKST } from "@/lib/dates";
 import { displayTitle } from "@/lib/display";
 import { evidenceOf } from "@/lib/evidence";
@@ -33,11 +45,19 @@ export async function generateStaticParams() {
   return brands.map((b) => ({ id: b.id }));
 }
 
+/** 과거 기록(최근 5년)에서 배운 규칙 + 그 규칙이 없는 행사만 기본 패턴으로 */
+function brandRules(brandId: string, today: string) {
+  const history = brandHistory(HISTORY, brandId, today);
+  const modeled = modeledSeries(history);
+  const patterns = DEFAULT_PATTERNS.filter((p) => p.brandId === brandId && !modeled.has(p.title.replace(/\s+/g, "").toLowerCase()));
+  return { history, patterns };
+}
+
 function nextInfo(events: SaleEvent[], brandId: string, today: string) {
   const next = pickNextEvent(events, today);
   if (next) return { title: next.title, start: next.start, end: next.end, expected: next.status === "expected" };
-  const patterns = DEFAULT_PATTERNS.filter((p) => p.brandId === brandId);
-  const occ = nextPatternEvent(patterns, today);
+  const { patterns, history } = brandRules(brandId, today);
+  const occ = nextHistoryEvent(history) ?? nextPatternEvent(patterns, today);
   return occ ? { title: occ.title, start: occ.start, end: occ.end, expected: true } : null;
 }
 
@@ -65,8 +85,8 @@ export default async function BrandPage({ params }: PageProps<"/brand/[id]">) {
   const color = catVar(brand.category);
   const accentColor = accent ?? color;
   const next = pickNextEvent(events, today);
-  const patterns = DEFAULT_PATTERNS.filter((p) => p.brandId === id);
-  const predicted = next ? null : nextPatternEvent(patterns, today);
+  const { patterns, history } = brandRules(id, today);
+  const predicted = next ? null : (nextHistoryEvent(history) ?? nextPatternEvent(patterns, today));
   const { upcoming, past } = splitEvents(events, today);
 
   return (
@@ -146,11 +166,29 @@ export default async function BrandPage({ params }: PageProps<"/brand/[id]">) {
         )}
       </section>
 
+      {history.length > 0 && (
+        <section aria-labelledby="history" className="mt-8">
+          <h2 id="history" className="mb-1 text-lg font-bold">
+            최근 5년
+          </h2>
+          <p className="mb-3 text-xs text-muted">해마다 실제로 열린 날짜와, 그 기록으로 계산한 다음 예상일이에요.</p>
+          <ul className="flex flex-col gap-2">
+            {history.map((h) => (
+              <li key={h.series}>
+                <HistoryCard view={h} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <section aria-labelledby="patterns" className="mt-8">
         <h2 id="patterns" className="mb-3 text-lg font-bold">
           정기 세일 패턴
         </h2>
-        {patterns.length === 0 ? (
+        {patterns.length === 0 && history.some((h) => h.rule) ? (
+          <p className="rounded-xl border border-dashed p-4 text-sm text-muted">위 &lsquo;최근 5년&rsquo; 기록으로 계산한 규칙을 써요.</p>
+        ) : patterns.length === 0 ? (
           <p className="rounded-xl border border-dashed p-4 text-sm text-muted">아직 파악된 정기 패턴이 없어요.</p>
         ) : (
           <ul className="flex flex-col gap-2">
@@ -252,5 +290,54 @@ function EventRow({ event, today, color, accent, initial }: { event: SaleEvent; 
         <StatusPill event={event} />
       </span>
     </a>
+  );
+}
+
+const LEVEL_STYLE: Record<string, string> = {
+  높음: "border-emerald-500/40 text-emerald-600 dark:text-emerald-400",
+  보통: "border-amber-500/40 text-amber-600 dark:text-amber-400",
+  낮음: "border-rose-500/40 text-rose-600 dark:text-rose-400",
+};
+
+function HistoryCard({ view }: { view: SeriesHistoryView }) {
+  return (
+    <div className="rounded-xl border bg-surface p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="font-semibold">{displayTitle(view.series)}</p>
+        {view.level && (
+          <span className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${LEVEL_STYLE[view.level]}`} title={`신뢰도 ${view.confidence}`}>
+            신뢰도 {view.level}
+          </span>
+        )}
+      </div>
+      <ol className="mt-2 grid grid-cols-5 gap-1 text-center text-[11px]">
+        {view.years.map((y) => (
+          <li key={y.year} className="rounded-md bg-surface-2 px-1 py-1.5">
+            <span className="block text-muted">{y.year}</span>
+            <span className={y.label ? "block break-keep font-medium" : "block text-muted"}>{y.label ?? "—"}</span>
+          </li>
+        ))}
+      </ol>
+      <p className="mt-2 text-sm text-muted">{view.rule ?? "기록이 1번뿐이라 아직 규칙을 정하지 못했어요."}</p>
+      {view.slotRules.length > 0 && (
+        <ul className="mt-1 list-disc pl-4 text-xs text-muted">
+          {view.slotRules.map((r) => (
+            <li key={r}>{r}</li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+        {view.next ? (
+          <span>
+            다음 예상 <b className="font-semibold">{rangeLabel(view.next.start, view.next.end)}</b>
+          </span>
+        ) : (
+          <span className="text-muted">다음 예상일 없음</span>
+        )}
+        <a href={view.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-muted underline underline-offset-2 hover:text-foreground">
+          최근 근거
+        </a>
+      </p>
+    </div>
   );
 }
