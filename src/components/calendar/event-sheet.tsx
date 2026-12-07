@@ -14,6 +14,7 @@ import { displayTitle } from "@/lib/display";
 import { evidenceOf } from "@/lib/evidence";
 import { DiscountPill, EventCard, StatusPill, TimingLabel } from "./event-card";
 import { ReportButton } from "./report-button";
+import { ShareButtons } from "@/components/share-buttons";
 import { catVar } from "./shared";
 
 export type SheetState = { kind: "event"; event: SaleEvent } | { kind: "day"; day: string; events: SaleEvent[] } | null;
@@ -144,6 +145,7 @@ function EventDetail({ event, today }: { event: SaleEvent; today: string }) {
           </Button>
         )}
         <FollowHint brandId={event.brandId} />
+        {!event.sample && <ShareButtons event={event} brandName={brand?.name} today={today} className="mt-1" />}
         {!event.sample && <ReportButton eventId={event.id} />}
       </div>
     </>
