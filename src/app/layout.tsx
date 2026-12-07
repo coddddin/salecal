@@ -1,5 +1,6 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { LoginNotice } from "@/components/login-notice";
+import { ServiceWorkerRegister } from "@/components/pwa/sw-register";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
 import "./globals.css";
 
@@ -22,9 +23,20 @@ export const metadata: Metadata = {
     title: SITE_NAME,
     description: SITE_DESCRIPTION,
   },
+  // 홈 화면에 추가했을 때 iOS에서도 앱처럼 (주소창 없이) 열기. 매니페스트는 app/manifest.ts
+  appleWebApp: { capable: true, title: SITE_NAME, statusBarStyle: "black-translucent" },
+  formatDetection: { telephone: false },
   // 아이콘은 파일 규칙으로 자동 연결된다 (metadata.icons 보다 우선):
   //   app/icon.svg → 브라우저 탭, app/apple-icon.tsx → iOS 홈 화면
   // 공유 이미지도 파일 규칙: app/opengraph-image.tsx → og:image, twitter:image
+};
+
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: dark)", color: "#0b0b0d" },
+    { media: "(prefers-color-scheme: light)", color: "#f7f7f5" },
+  ],
+  viewportFit: "cover",
 };
 
 const themeScript = `try{var t=localStorage.getItem('theme');if(t!=='light')document.documentElement.classList.add('dark')}catch(e){document.documentElement.classList.add('dark')}`;
@@ -38,6 +50,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full">
         {children}
         <LoginNotice />
+        <ServiceWorkerRegister />
       </body>
     </html>
   );

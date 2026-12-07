@@ -166,6 +166,44 @@ Vercel 프로젝트 → **Settings → Environment Variables**에서 추가합�
 Firebase 콘솔 → **Authentication → 사용자**에서 `kakao:`로 시작하는 uid를 복사해 `admins` 컬렉션에 그 uid로 문서를 만드세요.
 (같은 사람이라도 Google 계정과 카카오 계정은 서로 다른 사용자로 취급됩니다. 알림 구독도 따로입니다.)
 
+## (선택) 푸시 알림 켜기
+
+구독한 브랜드의 세일이 **시작하기 전(당일·1일·3일 전, 사용자가 고름)**과 **마감 전날**에 휴대폰·PC로 알림을 보냅니다.
+보내는 쪽은 매일 09·18시에 도는 수집기(GitHub Actions)라서 서버 비용이 들지 않습니다. 같은 알림은 한 번만 갑니다.
+
+지원: 안드로이드·PC의 크롬/엣지/삼성 인터넷/파이어폭스, 맥 사파리, **iPhone·iPad는 iOS 16.4+에서 홈 화면에 추가한 앱으로 열었을 때만**.
+
+### 1. VAPID 키 만들기 (한 번만)
+내 PC 저장소 폴더에서:
+```bash
+pnpm exec web-push generate-vapid-keys
+```
+`Public Key`와 `Private Key` 두 줄이 나옵니다. **Private Key는 절대 사이트(Vercel)나 코드에 넣지 마세요.**
+
+### 2. Vercel 환경 변수
+| Key | Value |
+|---|---|
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | 1단계 Public Key |
+
+저장 후 **Redeploy** (빌드할 때 박히는 값). 이 값이 없으면 "내 알림"에 푸시 영역이 보이지 않습니다.
+
+### 3. GitHub Secrets (저장소 → Settings → Secrets and variables → Actions)
+| 이름 | 종류 | 값 |
+|---|---|---|
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | Secret | 1단계 Public Key |
+| `VAPID_PRIVATE_KEY` | Secret | 1단계 Private Key |
+| `NEXT_PUBLIC_SITE_URL` | **Variable** (Variables 탭, 선택) | 운영 주소. 없으면 알림 링크는 상대 경로, 연락처는 저장소 주소 |
+| `VAPID_SUBJECT` | Secret (선택) | `mailto:내메일` 등. 없으면 위 사이트 주소 사용 |
+
+### 4. Firestore 규칙 배포
+푸시 구독은 `users/{uid}/pushSubs`에 저장됩니다. 바뀐 `firestore.rules`를 Firebase 콘솔 → Firestore → 규칙에 붙여 넣고 **게시**하세요.
+보낸 기록 `pushLog`는 60일이 지나면 `pnpm notify`가 실행될 때마다 지웁니다 (Firestore TTL은 유료 플랜 전용이라 쓰지 않음).
+
+### 5. 확인
+1. 사이트 → **내 알림** → 브랜드 하나 구독 → **이 기기로 푸시 알림 → 켜기** → 브라우저 알림 허용.
+2. GitHub → Actions → **세일 일정 수집** → Run workflow. 로그의 "푸시 알림 보내기"에 `sent` 수가 찍힙니다.
+   오늘 보낼 알림이 없으면 `planned: 0`이 정상입니다. (`pnpm notify --dry-run`으로 보낼 내용만 확인 가능)
+
 ## 문제 해결
 
 | 증상 | 원인과 해결 |
