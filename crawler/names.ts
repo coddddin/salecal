@@ -37,6 +37,21 @@ const GENERIC_ONLY =
 /** 앞뒤에서 지우는 날짜 낱말 */
 const DATE_TOKEN =
   /^(?:\d{2,4}년?|\d{1,2}월|\d{1,2}일|\d{1,2}[./]\d{1,2}|\d{1,2}\s*[~∼〜-]\s*\d{1,2}일?|\d{1,2}일?(?:부터|까지)|올해|이번|이달|이번달|내달|다음달|오는|\([월화수목금토일]\))$/;
+/** 연도 낱말 ("26", "2026", "'26", "2026년") */
+const YEAR_TOKEN = /^['‘’]?(?:\d{2}|20\d{2})년?$/;
+/**
+ * 문장 조각으로 보이는 말 (예: "어워즈 공개하고 연말 세일").
+ * 마지막이 아닌 낱말이 연결 어미(-하고, -하며, -되는 …)나 조사(-에서, -으로 …)로 끝나면 행사 이름이 아니라 문장의 일부다.
+ * 행사 이름에 이런 낱말이 들어가는 일은 거의 없어 보수적으로 이것만 거른다.
+ */
+const FRAGMENT_WORD = /(?:하고|하며|하면|해서|하여|되고|되며|되면|하는|되는|하던|했던|했고|이고|이며|에서|으로|에게|한테|부터|까지)$/;
+/** 낱말이 이보다 많으면 이름이 아니라 문장 */
+const MAX_NAME_WORDS = 5;
+function isFragment(name: string): boolean {
+  const words = name.split(" ").filter(Boolean);
+  if (words.length > MAX_NAME_WORDS) return true;
+  return words.slice(0, -1).some((w) => w.length >= 3 && FRAGMENT_WORD.test(w));
+}
 /** 할인율·금액이 들어간 말은 행사 이름이 아니라 혜택 설명 */
 const AMOUNT = /\d+\s*(?:%|％|원|만\s*원|개|종|억|배)/;
 /** 문장 끝(인용한 말) */
@@ -104,7 +119,11 @@ export function normalizeSaleName(raw: string, brandAliases: string[], opts: { v
     }
     s = tokens.join(" ");
   }
+  // 가운데 낀 연도 낱말 지우기 ("무진장 26 겨울 블프" → "무진장 겨울 블프")
+  const words = s.split(" ");
+  if (words.length > 1) s = words.filter((w) => !YEAR_TOKEN.test(w)).join(" ");
   if (s.length < 2 || s.length > 20) return null;
+  if (isFragment(s)) return null;
   if (AMOUNT.test(s) || NOT_EVENT.test(s) || SPEECH_END.test(s)) return null;
   if (GENERIC_ONLY.test(s.replace(/\s+/g, ""))) return null;
   if (/^\d+$/.test(s.replace(/\s+/g, ""))) return null;
@@ -160,3 +179,187 @@ export function extractSaleNames(text: string, brandAliases: string[]): SaleName
 
 /** 이름 비교용 (공백·대소문자 무시) */
 export const nameKey = (s: string) => s.replace(/\s+/g, "").toLowerCase();
+
+// ── 이름 정규화·병합 ──
+
+/**
+ * 같은 행사의 다른 이름 (공백·대소문자를 지운 모양 기준, 위에서부터 바꾼다).
+ * 예: 블프 = 블랙프라이데이, 에블프 = 에이블리 블랙프라이데이
+ */
+const NAME_ALIASES: [RegExp, string][] = [
+  [/에블프/g, "에이블리블랙프라이데이"],
+  [/blackfriday|블프/g, "블랙프라이데이"],
+];
+/** 계절 낱말 → 대표 말 (이름 속 순서와 상관없이 한정어로 따로 비교) */
+const SEASONS: [RegExp, string][] = [
+  [/겨울|윈터|winter/g, "겨울"],
+  [/여름|썸머|서머|summer/g, "여름"],
+  [/가을|autumn/g, "가을"],
+  [/스프링|spring|봄(?!맞이)/g, "봄"],
+];
+/** 이 말만 남으면 이름의 몸통이 아니라 흔한 세일 말 (브랜드명을 떼지 않고 붙여 둔다) */
+const GENERIC_CORE = /^(?:세일|할인|특가|블랙프라이데이|정기세일|빅세일|페스타|페스티벌|이벤트|행사|데이|위크|sale)+$/;
+/** 뒤에 붙어도 같은 행사로 보는 말 ("집요한세일 블랙프라이데이" ≈ "집요한세일", "무진장 겨울 블프" ≈ "무진장 겨울") */
+const SAME_SALE_SUFFIX = /블랙프라이데이$/;
+
+export interface CanonName {
+  /** 연도·계절·월·브랜드명을 뗀 몸통 (공백 없음, 소문자, 별칭 통일) */
+  core: string;
+  /** 비교용 몸통: core에서 "블랙프라이데이" 꼬리를 뗀 것 (남는 게 2자 미만이면 core) */
+  stem: string;
+  /** 한정어: 계절("겨울")·월("5월"). 정렬됨 */
+  quals: string[];
+  /** 키 (stem + 한정어) */
+  key: string;
+}
+
+const squash = (s: string) => s.replace(/\s+/g, "").toLowerCase();
+
+/**
+ * 행사 이름을 비교용 모양으로 바꾼다.
+ * - 연도 낱말("26", "2026년")을 지우고, 괄호 속 말은 월("5월")이면 한정어로, 아니면 버린다 (괄호 속 별칭은 knownNameVariants가 따로 본다)
+ * - 별칭 통일(블프 → 블랙프라이데이), 계절 낱말은 순서와 상관없이 한정어로 ("무진장 26 겨울 블프" ≈ "겨울 무진장 블랙프라이데이")
+ * - 앞의 브랜드명은 떼되, 떼고 나면 흔한 말만 남는 경우("올영세일", "에이블리 블랙프라이데이")는 붙여 둔다.
+ *   반대로 흔한 말만 있는 이름("블랙프라이데이")에는 브랜드 대표 이름을 붙인다 → 둘이 같은 키
+ */
+export function canonicalName(name: string, brandAliases: string[] = []): CanonName {
+  const quals = new Set<string>();
+  const monthQual = (w: string) => {
+    const m = w.trim().match(/^(\d{1,2})\s*월$/);
+    if (m) quals.add(`${Number(m[1])}월`);
+    return Boolean(m);
+  };
+  let s = name.replace(/[(（[]([^)）\]]*)[)）\]]/g, (_, inner: string) => {
+    monthQual(inner);
+    return " ";
+  });
+  s = squash(
+    s
+      .replace(/['"‘’“”「」『』<>〈〉《》＜＞]/g, " ")
+      .split(/\s+/)
+      .filter((w) => w && !YEAR_TOKEN.test(w) && !monthQual(w))
+      .join(""),
+  );
+  for (const [re, to] of NAME_ALIASES) s = s.replace(re, to);
+  for (const [re, label] of SEASONS) {
+    const next = s.replace(re, "");
+    if (next !== s) {
+      quals.add(label);
+      s = next;
+    }
+  }
+  const aliases = brandAliases.map(squash).filter((a) => a.length >= 2);
+  const sorted = [...aliases].sort((a, b) => b.length - a.length);
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const a of sorted) {
+      if (!s.startsWith(a)) continue;
+      const rest = s.slice(a.length).replace(/^의/, "");
+      if (rest.length >= 1 && !GENERIC_CORE.test(rest)) {
+        s = rest;
+        changed = true;
+      }
+    }
+  }
+  if (aliases.length && GENERIC_CORE.test(s)) s = aliases[0] + s;
+  const core = s;
+  const cut = core.replace(SAME_SALE_SUFFIX, "");
+  const stem = cut.length >= 2 ? cut : core;
+  const q = [...quals].sort();
+  return { core, stem, quals: q, key: `${stem}|${q.join(",")}` };
+}
+
+/** 한정어가 맞는 정도: 2 = 같음, 1 = 한쪽이 없거나 겹침(어울림), 0 = 서로 다름 */
+export function qualsMatch(a: CanonName, b: CanonName): 0 | 1 | 2 {
+  if (a.quals.join(",") === b.quals.join(",")) return 2;
+  if (!a.quals.length || !b.quals.length) return 1;
+  return a.quals.some((q) => b.quals.includes(q)) ? 1 : 0;
+}
+
+/** 같은 행사로 보이는지 (몸통이 같고 한정어가 어울림) */
+export function sameSale(a: CanonName, b: CanonName): boolean {
+  return a.stem.length >= 2 && a.stem === b.stem && qualsMatch(a, b) > 0;
+}
+
+/**
+ * 알려진 행사 이름(과거 기록·패턴·감시 중인 이름·일정 제목)의 비교용 모양들.
+ * "겨울 정기세일 (더 세일)"이면 "겨울 정기세일"과 괄호 속 "더 세일" 둘 다 이 행사를 가리킨다.
+ */
+export function knownNameVariants(name: string, brandAliases: string[] = []): CanonName[] {
+  const out = [canonicalName(name, brandAliases)];
+  for (const m of name.matchAll(/[(（]([^)）]+)[)）]/g)) {
+    if (!/^\s*\d{1,2}\s*월\s*$/.test(m[1])) out.push(canonicalName(m[1], brandAliases));
+  }
+  return out.filter((c) => c.stem.length >= 2);
+}
+
+/** 이름이 알려진 이름(괄호 속 별칭 포함)과 같은 행사인지 */
+export function sameAsKnown(name: string | CanonName, known: string, brandAliases: string[] = []): boolean {
+  const c = typeof name === "string" ? canonicalName(name, brandAliases) : name;
+  return knownNameVariants(known, brandAliases).some((v) => sameSale(c, v));
+}
+
+/**
+ * 이름과 같은 행사로 보이는 알려진 이름. 한정어가 정확히 같은 것을 먼저, 그다음 목록 순서(앞이 우선).
+ * 예: "무진장 26 겨울 블프" → ["무진장", "무진장 겨울", "무진장 여름"] 중 "무진장 겨울". 없으면 undefined.
+ */
+export function matchKnownName(name: string | CanonName, known: string[], brandAliases: string[] = []): string | undefined {
+  const c = typeof name === "string" ? canonicalName(name, brandAliases) : name;
+  let best: string | undefined;
+  let bestScore = 0;
+  for (const k of known) {
+    for (const v of knownNameVariants(k, brandAliases)) {
+      if (!sameSale(c, v)) continue;
+      const score = qualsMatch(c, v);
+      if (score > bestScore) {
+        best = k;
+        bestScore = score;
+      }
+    }
+  }
+  return best;
+}
+
+/**
+ * 같은 브랜드에서 찾은 이름들을 같은 행사끼리 묶는다 (많이 나온 이름부터 대표로).
+ * 한정어가 없는 이름("무진장 블프")은 몸통이 같은 묶음("무진장 겨울 블프")이 하나뿐이면 거기에 붙고,
+ * 여러 개(겨울·여름)면 어느 쪽인지 몰라 따로 둔다.
+ */
+export function groupSameSales<T extends { name: string; weight: number }>(items: T[], brandAliases: string[] = []): { canon: CanonName; members: T[] }[] {
+  const withCanon = items.map((it) => ({ it, c: canonicalName(it.name, brandAliases) }));
+  // 한정어가 있는 이름을 먼저 대표로 세운다 (한정어 없는 이름이 대표가 되면 겨울·여름이 한 묶음이 될 수 있음)
+  withCanon.sort((a, b) => Number(!a.c.quals.length) - Number(!b.c.quals.length) || b.it.weight - a.it.weight);
+  const groups: { canon: CanonName; members: T[] }[] = [];
+  for (const { it, c } of withCanon) {
+    const fits = groups.filter((g) => sameSale(c, g.canon) && g.members.every((m) => sameSale(c, canonicalName(m.name, brandAliases))));
+    const exact = fits.filter((g) => qualsMatch(c, g.canon) === 2);
+    const g =
+      exact.length === 1
+        ? exact[0]
+        : fits.length === 1 || (fits.length > 1 && c.quals.length)
+          ? fits.sort((a, b) => qualsMatch(c, b.canon) - qualsMatch(c, a.canon))[0]
+          : undefined;
+    if (g) g.members.push(it);
+    else groups.push({ canon: c, members: [it] });
+  }
+  return groups;
+}
+
+/**
+ * 기사 본문에서 이 행사를 찾을 때 쓸 검색어들: 기사에 나온 모양 + 연도 뺀 모양 + 블프/블랙프라이데이 바꾼 모양
+ */
+export function nameSearchVariants(forms: string[]): string[] {
+  const out = new Set<string>();
+  for (const f of forms) {
+    const base = f
+      .split(/\s+/)
+      .filter((w) => w && !YEAR_TOKEN.test(w))
+      .join(" ");
+    for (const x of [f, base]) {
+      out.add(x);
+      if (/블프/.test(x)) out.add(x.replace(/블프/g, "블랙프라이데이"));
+      if (/블랙\s*프라이데이/.test(x)) out.add(x.replace(/블랙\s*프라이데이/g, "블프"));
+    }
+  }
+  return [...out].filter((x) => squash(x).length >= 2);
+}

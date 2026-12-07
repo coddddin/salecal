@@ -66,9 +66,17 @@ export interface Source {
   /**
    * page = 공지·이벤트 페이지(기본), news = 뉴스 검색, rss = RSS 피드(커뮤니티·블로그·보도자료),
    * discover = 새 행사 찾기 (브랜드 이름으로 뉴스를 검색해 아직 모르는 행사 이름을 찾는다. eventName 없음)
+   * community = 커뮤니티 게시판 (핫딜 등). 조기 경보용 단서로만 쓰고 혼자서는 확정하지 않는다.
+   *   brandId는 COMMUNITY_BRAND_ID("community"): 글 제목에서 브랜드를 찾는다
    */
-  kind?: "page" | "news" | "rss" | "discover";
-  /** page: 공지·이벤트 목록 페이지 / news: 브랜드 홈페이지(표시용) / rss: 피드 주소 */
+  kind?: "page" | "news" | "rss" | "discover" | "community";
+  /** community: 사이트 표시 이름 (예: "뽐뿌"). 승인 대기 사유 "커뮤니티 단서 · 뽐뿌 2건"에 쓴다 */
+  site?: string;
+  /** community: RSS가 아닌 목록 페이지에서 글 링크로 볼 주소 모양 (정규식 문자열, 예: "/service/board/jirum/\\d+") */
+  postPattern?: string;
+  /** 관리자 참고 메모 (예: 꺼 둔 이유) */
+  note?: string;
+  /** page: 공지·이벤트 목록 페이지 / news: 브랜드 홈페이지(표시용) / rss: 피드 주소 / community: 게시판 RSS 또는 목록 주소 */
   url: string;
   /**
    * news·rss: 검색어 (예: "올영세일") — 글 제목·요약에 이 말이 있어야 사용

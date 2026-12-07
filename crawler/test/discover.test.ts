@@ -299,7 +299,9 @@ test("반복 제안: 시작일이 멀면(1일 vs 15일) 제안하지 않음", as
     },
     { today: TODAY, now: "t" },
   );
-  assert.equal(s.discovered.length, 1);
+  // 11월 일정으로 이미 아는 이름이라 '새로 찾은 행사'에는 넣지 않지만 12월 회차는 등록
+  assert.equal(s.created.length, 1);
+  assert.deepEqual(s.discovered, []);
   assert.deepEqual(s.suggestedPatterns, []);
   assert.equal(store.data.patterns?.length ?? 0, 0);
 });

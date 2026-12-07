@@ -69,12 +69,44 @@ const newsroom = (brandId: string, url: string, query: string): NewSource => ({
   enabled: true,
 });
 
+/** 커뮤니티 감시 대상의 brandId (특정 브랜드가 아니라 글 제목에서 브랜드를 찾는다) */
+export const COMMUNITY_BRAND_ID = "community";
+
+/**
+ * 커뮤니티 게시판 (핫딜·쇼핑 정보). 조기 경보용 단서로만 쓴다: 글 제목·날짜·주소(와 글 속 공식몰 링크)만 보고
+ * 본문·작성자는 저장하지 않는다. robots.txt가 막으면 읽지 않고, 봇 확인(Cloudflare)·로그인 페이지는 우회하지 않는다.
+ * 샌드박스에서는 이 사이트들을 열어 볼 수 없어 주소·robots.txt는 첫 수집 실행의 진단(수집 진단 탭)으로 확인한다.
+ * 펨코리아·아카라이브는 수집기를 넣지 않았다 (봇 차단·약관 확인 전).
+ */
+const community = (site: string, url: string, extra: Partial<NewSource> = {}): NewSource => ({
+  brandId: COMMUNITY_BRAND_ID,
+  kind: "community",
+  url,
+  site,
+  official: false,
+  enabled: true,
+  ...extra,
+});
+
+export const COMMUNITY_SOURCES: NewSource[] = [
+  community("뽐뿌", "https://www.ppomppu.co.kr/rss.php?id=ppomppu"), // 뽐뿌게시판(국내 핫딜) RSS
+  community("뽐뿌", "https://www.ppomppu.co.kr/rss.php?id=shopping"), // 쇼핑포럼 RSS (게시판 id 추정)
+  community("퀘이사존", "https://quasarzone.com/bbs/qb_saleinfo", { postPattern: "/bbs/qb_saleinfo/views/\\d+" }),
+  community("루리웹", "https://bbs.ruliweb.com/market/board/1020/rss"), // 핫딜 게시판 RSS
+  community("클리앙", "https://www.clien.net/service/board/jirum", { postPattern: "/service/board/jirum/\\d+" }), // 알뜰구매
+  community("디시인사이드", "https://gall.dcinside.com/board/lists/?id=hotdeal", {
+    enabled: false,
+    note: "robots.txt·이용약관 확인 전까지 꺼 둠 (갤러리 주소도 확인 필요)",
+  }),
+];
+
 /**
  * 기본 감시 목록.
  * - Steam: 공식 일정 페이지
  * - 공식 뉴스룸(무신사·29CM 공용, 쿠팡): 보도자료 본문에 기간이 글자로 있음
  * - 뉴스 검색: 대표 정기 세일 이름
  * - 새 행사 찾기: 국내 브랜드마다 "<브랜드> 할인 행사" 검색 1번 (처음 보는 행사 이름 발견용)
+ * - 커뮤니티 단서: 핫딜 게시판 (COMMUNITY_SOURCES, 혼자서는 확정하지 않음)
  * - 쿠팡 홈페이지는 봇 차단(403)이라 넣지 않음
  */
 export const DEFAULT_SOURCES: NewSource[] = [
@@ -105,6 +137,7 @@ export const DEFAULT_SOURCES: NewSource[] = [
   news("epic", "https://store.epicgames.com", "에픽게임즈 홀리데이 세일"),
   news("playstation", "https://store.playstation.com", "데이즈 오브 플레이"),
   ...DISCOVER_BRANDS.map(discover),
+  ...COMMUNITY_SOURCES,
 ];
 
 const p = (

@@ -27,6 +27,7 @@ function kindLabel(s: Source) {
   if (s.kind === "news") return "뉴스";
   if (s.kind === "rss") return "RSS";
   if (s.kind === "discover") return "새 행사 찾기";
+  if (s.kind === "community") return "커뮤니티 단서";
   return s.follow ? "뉴스룸" : "공지";
 }
 
@@ -85,9 +86,12 @@ export function DiagnosticsTab({ lastRun }: { lastRun: RunInfo | null }) {
             <tbody className="divide-y">
               {sorted.map((s) => (
                 <tr key={s.id} className={cn("align-top", !s.enabled && "opacity-60", s.lastError && "bg-rose-500/5")}>
-                  <td className="px-3 py-2 font-semibold whitespace-nowrap">{byId[s.brandId]?.name ?? s.brandId}</td>
+                  <td className="px-3 py-2 font-semibold whitespace-nowrap">{s.kind === "community" ? (s.site ?? "커뮤니티") : (byId[s.brandId]?.name ?? s.brandId)}</td>
                   <td className="px-3 py-2 whitespace-nowrap">{kindLabel(s)}</td>
-                  <td className="max-w-[220px] px-3 py-2 break-all">{s.kind === "news" || s.kind === "discover" ? s.query : s.follow ? `“${s.query}” · ${s.url}` : s.url}</td>
+                  <td className="max-w-[220px] px-3 py-2 break-all">
+                    {s.kind === "news" || s.kind === "discover" ? s.query : s.follow ? `“${s.query}” · ${s.url}` : s.url}
+                    {s.note && <span className="block text-muted">메모: {s.note}</span>}
+                  </td>
                   <td className="px-3 py-2 whitespace-nowrap">{s.enabled ? "켜짐" : "꺼짐"}</td>
                   <td className="px-3 py-2 whitespace-nowrap text-muted">{ago(s.lastCheckedAt)}</td>
                   <td className={cn("px-3 py-2", s.lastError ? "text-rose-500" : "text-muted")}>{s.lastError || s.lastResult || "-"}</td>
