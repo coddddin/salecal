@@ -1,10 +1,9 @@
 "use client";
 
 import type { User } from "firebase/auth";
-import { doc, getFirestore, onSnapshot, serverTimestamp, writeBatch } from "firebase/firestore";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { newFeedToken } from "@/lib/feed-token";
-import { firebaseApp } from "@/lib/firebase";
+import { firebaseApp, loadFirestore } from "@/lib/firebase";
 import { toAlarmDays, type AlarmDays } from "@/lib/ics";
 import { useAuth } from "@/lib/use-auth";
 
@@ -46,25 +45,37 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
   useEffect(() => {
     const app = firebaseApp();
     if (!app || !user) return;
-    return onSnapshot(
-      doc(getFirestore(app), "users", user.uid),
-      (d) => {
-        const raw = d.data() ?? {};
-        setSnap({
-          uid: user.uid,
-          data: {
-            brands: Array.isArray(raw.brands) ? raw.brands.filter((b: unknown): b is string => typeof b === "string") : [],
-            alarmDays: toAlarmDays(raw.alarmDays),
-            feedToken: typeof raw.feedToken === "string" ? raw.feedToken : null,
+    let off: (() => void) | undefined;
+    let cancelled = false;
+    const fail = (err: unknown) => {
+      console.warn("[subscription] 구독 정보 읽기 실패:", err);
+      setSnap({ uid: user.uid, data: EMPTY });
+      setError("구독 정보를 불러오지 못했어요.");
+    };
+    loadFirestore()
+      .then(({ doc, getFirestore, onSnapshot }) => {
+        if (cancelled) return;
+        off = onSnapshot(
+          doc(getFirestore(app), "users", user.uid),
+          (d) => {
+            const raw = d.data() ?? {};
+            setSnap({
+              uid: user.uid,
+              data: {
+                brands: Array.isArray(raw.brands) ? raw.brands.filter((b: unknown): b is string => typeof b === "string") : [],
+                alarmDays: toAlarmDays(raw.alarmDays),
+                feedToken: typeof raw.feedToken === "string" ? raw.feedToken : null,
+              },
+            });
           },
-        });
-      },
-      (err) => {
-        console.warn("[subscription] 구독 정보 읽기 실패:", err);
-        setSnap({ uid: user.uid, data: EMPTY });
-        setError("구독 정보를 불러오지 못했어요.");
-      },
-    );
+          fail,
+        );
+      })
+      .catch(fail);
+    return () => {
+      cancelled = true;
+      off?.();
+    };
   }, [user]);
 
   const current = user && snap?.uid === user.uid ? snap.data : null;
@@ -77,6 +88,7 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
       setBusy(true);
       setError(null);
       try {
+        const { doc, getFirestore, serverTimestamp, writeBatch } = await loadFirestore();
         const db = getFirestore(app);
         const old = current.feedToken;
         const token = !old || rotate ? newFeedToken() : old;

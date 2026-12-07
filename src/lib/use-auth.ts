@@ -1,10 +1,22 @@
 "use client";
 
 import { FirebaseError } from "firebase/app";
-import { GoogleAuthProvider, getAuth, onAuthStateChanged, signInWithPopup, signInWithRedirect, signOut, type User } from "firebase/auth";
-import { doc, getDoc, getFirestore } from "firebase/firestore";
+import type { User } from "firebase/auth";
 import { useEffect, useState } from "react";
-import { firebaseApp } from "./firebase";
+import { firebaseApp, loadFirestore } from "./firebase";
+
+type AuthModule = typeof import("firebase/auth");
+let authModule: AuthModule | null = null;
+let authLoading: Promise<AuthModule> | null = null;
+
+/**
+ * firebase/auth 는 용량이 커서(전체 JS의 4할 가까이) 첫 화면 번들에 넣지 않고, 화면이 뜬 뒤에 따로 받는다.
+ * useAuth 가 마운트되면서 미리 받아 두므로 로그인 버튼을 누를 때는 이미 불러와져 있어(팝업이 막히지 않게 동기 호출) 바로 쓴다.
+ */
+function loadAuth(): Promise<AuthModule> {
+  authLoading ??= import("firebase/auth").then((m) => (authModule = m));
+  return authLoading;
+}
 
 export interface AuthState {
   user: User | null;
@@ -21,16 +33,31 @@ export function useAuth(): AuthState {
       queueMicrotask(() => setState({ user: null, isAdmin: false, loading: false }));
       return;
     }
-    return onAuthStateChanged(getAuth(app), async (user) => {
-      if (!user) return setState({ user: null, isAdmin: false, loading: false });
-      let isAdmin = false;
-      try {
-        isAdmin = (await getDoc(doc(getFirestore(app), "admins", user.uid))).exists();
-      } catch {
-        // 권한 오류 등 → 관리자가 아님으로 처리
-      }
-      setState({ user, isAdmin, loading: false });
-    });
+    let off: (() => void) | undefined;
+    let cancelled = false;
+    loadAuth()
+      .then((auth) => {
+        if (cancelled) return;
+        off = auth.onAuthStateChanged(auth.getAuth(app), async (user) => {
+          if (!user) return setState({ user: null, isAdmin: false, loading: false });
+          let isAdmin = false;
+          try {
+            const fs = await loadFirestore();
+            isAdmin = (await fs.getDoc(fs.doc(fs.getFirestore(app), "admins", user.uid))).exists();
+          } catch {
+            // 권한 오류 등 → 관리자가 아님으로 처리
+          }
+          setState({ user, isAdmin, loading: false });
+        });
+      })
+      .catch((err: unknown) => {
+        console.warn("[auth] 로그인 모듈을 불러오지 못했어요:", err);
+        setState({ user: null, isAdmin: false, loading: false });
+      });
+    return () => {
+      cancelled = true;
+      off?.();
+    };
   }, []);
 
   return state;
@@ -52,8 +79,10 @@ let pending: Promise<void> | null = null;
 export function signInWithGoogle(): Promise<string | null> {
   const app = firebaseApp();
   if (!app) return Promise.resolve("Firebase 설정이 없습니다 (.env 확인)");
-  // 버튼을 여러 번 눌러도 팝업은 하나만
-  pending ??= signInWithPopup(getAuth(app), new GoogleAuthProvider())
+  // 버튼을 여러 번 눌러도 팝업은 하나만. 모듈이 이미 있으면 동기로 호출해 사용자 클릭 직후에 팝업을 연다.
+  const auth = authModule;
+  pending ??= (auth ? Promise.resolve(auth) : loadAuth())
+    .then((m) => m.signInWithPopup(m.getAuth(app), new m.GoogleAuthProvider()))
     .then(() => undefined)
     .finally(() => {
       pending = null;
@@ -64,7 +93,8 @@ export function signInWithGoogle(): Promise<string | null> {
       const code = err instanceof FirebaseError ? err.code : "";
       if (IGNORED.has(code)) return null;
       if (code === "auth/popup-blocked") {
-        await signInWithRedirect(getAuth(app), new GoogleAuthProvider());
+        const m = await loadAuth();
+        await m.signInWithRedirect(m.getAuth(app), new m.GoogleAuthProvider());
         return null;
       }
       console.warn("[auth] 로그인 실패:", err);
@@ -103,5 +133,7 @@ export async function signIn(provider: LoginProvider): Promise<string | null> {
 
 export async function logout() {
   const app = firebaseApp();
-  if (app) await signOut(getAuth(app));
+  if (!app) return;
+  const m = await loadAuth();
+  await m.signOut(m.getAuth(app));
 }

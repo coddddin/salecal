@@ -1,11 +1,10 @@
 "use client";
 
-import { doc, getDoc, getFirestore, setDoc } from "firebase/firestore";
 import { Flag } from "lucide-react";
 import { useEffect, useState } from "react";
 import { LoginPopover } from "@/components/login-chooser";
 import { Button } from "@/components/ui/button";
-import { firebaseApp } from "@/lib/firebase";
+import { firebaseApp, loadFirestore } from "@/lib/firebase";
 import { useAuth } from "@/lib/use-auth";
 
 /** "정보가 틀려요" 신고. 3명 이상 신고하면 다음 수집 때 자동으로 숨겨진다. */
@@ -17,7 +16,8 @@ export function ReportButton({ eventId }: { eventId: string }) {
     const app = firebaseApp();
     if (!user || !app) return;
     let alive = true;
-    getDoc(doc(getFirestore(app), "events", eventId, "reports", user.uid))
+    loadFirestore()
+      .then(({ doc, getDoc, getFirestore }) => getDoc(doc(getFirestore(app), "events", eventId, "reports", user.uid)))
       .then((d) => alive && d.exists() && setState("done"))
       .catch(() => {});
     return () => {
@@ -40,6 +40,7 @@ export function ReportButton({ eventId }: { eventId: string }) {
   const report = async () => {
     setState("sending");
     try {
+      const { doc, getFirestore, setDoc } = await loadFirestore();
       await setDoc(doc(getFirestore(firebaseApp()!), "events", eventId, "reports", user.uid), {
         reason: "날짜나 내용이 틀림",
         createdAt: new Date().toISOString(),

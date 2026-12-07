@@ -1,6 +1,5 @@
 "use client";
 
-import { collection, doc, getDoc, getDocs, getFirestore, limit, orderBy, query, writeBatch } from "firebase/firestore";
 import { Plus, ThumbsUp } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useBrands } from "@/components/brands-context";
@@ -8,7 +7,7 @@ import { LoginButtons } from "@/components/login-chooser";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import type { SiteRequest } from "@/data/types";
-import { firebaseApp } from "@/lib/firebase";
+import { firebaseApp, loadFirestore } from "@/lib/firebase";
 import { normalizeSiteUrl } from "@/lib/site-url";
 import { kakaoLoginEnabled, signInWithGoogle, useAuth } from "@/lib/use-auth";
 import { cn } from "@/lib/utils";
@@ -57,8 +56,11 @@ function SiteRequestPanel() {
     const app = firebaseApp();
     if (!app || !user || !list?.length) return;
     let alive = true;
-    const db = getFirestore(app);
-    Promise.all(list.map((r) => getDoc(doc(db, "siteRequests", r.id, "votes", user.uid)).then((d) => (d.exists() ? r.id : null))))
+    loadFirestore()
+      .then(({ doc, getDoc, getFirestore }) => {
+        const db = getFirestore(app);
+        return Promise.all(list.map((r) => getDoc(doc(db, "siteRequests", r.id, "votes", user.uid)).then((d) => (d.exists() ? r.id : null))));
+      })
       .then((ids) => alive && setMine(new Set(ids.filter((x): x is string => Boolean(x)))))
       .catch(() => {});
     return () => {
@@ -70,7 +72,10 @@ function SiteRequestPanel() {
     const app = firebaseApp();
     if (!app) return;
     let alive = true;
-    getDocs(query(collection(getFirestore(app), "siteRequests"), orderBy("votes", "desc"), limit(15)))
+    loadFirestore()
+      .then(({ collection, getDocs, getFirestore, limit, orderBy, query }) =>
+        getDocs(query(collection(getFirestore(app), "siteRequests"), orderBy("votes", "desc"), limit(15))),
+      )
       .then((s) => alive && setList(s.docs.map((d) => ({ ...(d.data() as SiteRequest), id: d.id }))))
       .catch(() => alive && setList([]));
     return () => {
@@ -85,6 +90,7 @@ function SiteRequestPanel() {
       setNeedLogin(true);
       return null;
     }
+    const { doc, getDoc, getFirestore, writeBatch } = await loadFirestore();
     const db = getFirestore(firebaseApp()!);
     const ref = doc(db, "siteRequests", host);
     const voteRef = doc(db, "siteRequests", host, "votes", user.uid);
@@ -150,7 +156,7 @@ function SiteRequestPanel() {
             {user ? "요청" : "로그인 후 요청"}
           </Button>
         </div>
-        {msg && <p className={cn("text-sm", msg.ok ? "text-live" : "text-rose-500")}>{msg.text}</p>}
+        {msg && <p className={cn("text-sm", msg.ok ? "text-live" : "text-danger")}>{msg.text}</p>}
         {needLogin && !user && (
           <div className="rounded-xl border p-3">
             <p className="mb-2 text-xs text-muted">요청하려면 로그인해 주세요.</p>

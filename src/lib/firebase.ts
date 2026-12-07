@@ -19,6 +19,9 @@ const config = {
 
 export const firebaseEnabled = Boolean(config.projectId && config.apiKey);
 
+/** firebase/firestore 도 같은 이유로 필요할 때 불러온다 (첫 화면 번들에서 뺌) */
+export const loadFirestore = () => import("firebase/firestore");
+
 export function firebaseApp(): FirebaseApp | null {
   if (!firebaseEnabled) return null;
   return getApps()[0] ?? initializeApp(config);
