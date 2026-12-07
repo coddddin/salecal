@@ -44,6 +44,8 @@ export interface HistorySyncResult {
   protected: number;
   /** 수집기·관리자가 이미 같은 회차를 등록해 둬서 만들지 않음 */
   duplicates: number;
+  /** 같은 회차의 과거 기록이 생겨 숨긴 지난 '예상' 일정 수 */
+  superseded?: number;
 }
 
 /**
@@ -111,6 +113,26 @@ export async function syncHistory(
     await store.deleteEvent(e.id);
     applied.delete(`history:${e.id}`);
     result.removed++;
+  }
+
+  // 확정되지 못하고 지나간 '예상' 일정이 같은 회차의 과거 기록과 겹치면 숨긴다 (달력에 같은 세일이 두 번 보이지 않게)
+  for (const e of events) {
+    if (e.origin !== "pattern" || e.status !== "expected" || e.hidden || e.end >= today) continue;
+    const own = norm(e.title);
+    const twin = events.some(
+      (h) =>
+        h.origin === "history" &&
+        !h.hidden &&
+        h.brandId === e.brandId &&
+        h.start <= e.end &&
+        h.end >= e.start &&
+        (norm(h.title).includes(own) || own.includes(norm(h.title))),
+    );
+    if (twin) {
+      await store.updateEvent(e.id, { hidden: true, hiddenReason: "superseded" });
+      e.hidden = true;
+      result.superseded = (result.superseded ?? 0) + 1;
+    }
   }
 
   if (applied.size !== appliedList.length || appliedList.some((k) => !applied.has(k))) {

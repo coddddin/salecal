@@ -52,7 +52,7 @@ export interface SaleEvent {
    * unsupported = 뉴스로 자동 등록했지만 아직 최근인 기사들이 더는 이 날짜를 뒷받침하지 않음
    * (잘못 읽은 날짜 등. 다시 믿을 만한 보도가 나오면 수집기가 되살린다)
    */
-  hiddenReason?: "reports" | "cancelled" | "unsupported";
+  hiddenReason?: "reports" | "cancelled" | "unsupported" | "superseded";
   /** 등록·확인 근거: news = 뉴스·RSS 보도 합의, page = 공식 공지·뉴스룸 페이지 */
   basis?: "news" | "page";
   /** 뉴스 근거일 때, 이 일정을 뒷받침한 가장 최근 기사 날짜 (YYYY-MM-DD) */

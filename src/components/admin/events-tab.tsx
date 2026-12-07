@@ -130,7 +130,9 @@ export function EventsTab() {
                       ? "취소·연기로 숨김"
                       : e.hiddenReason === "unsupported"
                         ? "근거 사라져 숨김"
-                        : `신고로 숨김 (${e.reportCount ?? 0})`}
+                        : e.hiddenReason === "superseded"
+                          ? "과거 기록으로 대체"
+                          : `신고로 숨김 (${e.reportCount ?? 0})`}
                   </span>
                 )}
               </span>

@@ -186,3 +186,22 @@ test("브랜드 페이지: 행사별 최근 5년 목록·규칙·신뢰도·다�
   assert.deepEqual([ably.rule, ably.next, ably.years[3].label], [null, null, "11/17~11/23"]);
   assert.equal(learnSeriesModels(ALL_FIXTURES).length, 6);
 });
+
+test("syncHistory: 지나간 예상 일정이 같은 회차의 과거 기록과 겹치면 '과거 기록으로 대체'로 숨김", async () => {
+  const { syncHistory } = await import("../history-sync");
+  const { MemoryStore } = await import("../store");
+  const expected = {
+    id: "pred", brandId: "oliveyoung", title: "올영세일", start: "2026-06-01", end: "2026-06-07",
+    status: "expected" as const, origin: "pattern" as const, sourceUrl: "https://x", verifiedAt: "t",
+  };
+  const other = { ...expected, id: "other", brandId: "musinsa", title: "무진장 여름" }; // 다른 브랜드는 그대로
+  const store = new MemoryStore({ sources: [], events: [expected, other], candidates: [], siteRequests: [], reports: {} });
+  const r = await syncHistory(store, "2026-12-07", {
+    now: "t",
+    history: [{ brandId: "oliveyoung", series: "올영세일", start: "2026-05-31", end: "2026-06-06", sourceUrl: "https://src", confidence: "press" }],
+  });
+  assert.equal(r.superseded, 1);
+  const pred = store.data.events.find((e) => e.id === "pred")!;
+  assert.deepEqual([pred.hidden, pred.hiddenReason], [true, "superseded"]);
+  assert.equal(store.data.events.find((e) => e.id === "other")!.hidden, undefined);
+});
