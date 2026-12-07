@@ -70,8 +70,17 @@ jobs:
             last=$(git log -1 --format=%ct -- crawler/runs/last-run.json || echo 0)
             if [ $(( $(date +%s) - ${last:-0} )) -lt 604800 ]; then echo "최근 7일 안에 기록함, 건너뜀"; exit 0; fi
           fi
-          git pull --rebase --autostash origin main || true
+          [ -f crawler/runs/last-run.json ] || exit 0
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add crawler/runs/last-run.json || true
-          git diff --cached --quiet || (git commit -m "chore: 수집 실행 기록" && git push)
+          # 이번 실행 기록을 따로 두고, 최신 main 위에 그 파일만 덮어써서 커밋한다 (다른 실행 기록과 충돌해도 이번 것이 이김)
+          cp crawler/runs/last-run.json "$RUNNER_TEMP/last-run.json"
+          for i in 1 2 3; do
+            git fetch -q origin main && git reset -q --hard origin/main
+            cp "$RUNNER_TEMP/last-run.json" crawler/runs/last-run.json
+            git add crawler/runs/last-run.json
+            git diff --cached --quiet && exit 0
+            git commit -q -m "chore: 수집 실행 기록" && git push -q origin HEAD:main && exit 0
+            sleep $((i * 5))
+          done
+          echo "실행 기록을 올리지 못함" && exit 1
