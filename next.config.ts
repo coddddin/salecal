@@ -20,6 +20,10 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,
+  // 일정 공유 카드(app/e/[id]/opengraph-image)가 읽는 한글 폰트를 서버 번들에 포함
+  outputFileTracingIncludes: {
+    "/e/[id]/opengraph-image": ["./node_modules/pretendard/dist/web/static/woff/Pretendard-{Medium,ExtraBold}.woff"],
+  },
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
