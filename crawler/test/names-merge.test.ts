@@ -204,3 +204,33 @@ test("새 행사 찾기 2단계: 1곳만 보도한 이름은 더 열지 않는�
   assert.deepEqual(opened, ["https://a.com/1"]); // 1단계에서 한 번만
   assert.doesNotMatch(s.data.sources[0].lastResult!, /추가 열람/);
 });
+
+test("새 행사 찾기 2단계: 기사가 전부 Google 링크(robots 차단)면 '브랜드 + 이름'으로 다시 검색해 원문 기사를 연다", async () => {
+  const google = Array.from({ length: 5 }, (_, i) =>
+    item({ title: `G마켓, '끝장세일' 진행`, link: `https://news.google.com/rss/articles/x${i}`, publisher: `g${i}.example` }),
+  );
+  const original = [0, 1].map((i) =>
+    item({ title: `G마켓 끝장세일 개막`, link: `https://o${i}.example/news/1`, publisher: `o${i}.example` }),
+  );
+  const queries: string[] = [];
+  const opened: string[] = [];
+  const fetcher: Fetcher = {
+    allowed: async (u) => !u.includes("news.google.com"), // Google 뉴스는 robots.txt가 막음
+    get: async (u) => {
+      opened.push(u);
+      return body("G마켓은 12월 1일부터 7일까지 '끝장세일'을 연다.");
+    },
+  };
+  const news = {
+    search: async (q: string) => {
+      queries.push(q);
+      return q === "G마켓 할인 행사" ? google : original;
+    },
+  };
+  const s = store([disc("gmarket", "G마켓 할인 행사")]);
+  const r = await runCrawl(s, { fetcher, news }, { today: TODAY, now: "t" });
+  assert.deepEqual(queries, ["G마켓 할인 행사", "G마켓 끝장세일"]);
+  assert.ok(opened.every((u) => !u.includes("news.google.com")));
+  assert.deepEqual(r.discovered, [{ brandId: "gmarket", name: "끝장세일", start: "2026-12-01", end: "2026-12-07" }]);
+  assert.match(s.data.sources[0].lastResult!, /이름 재검색 1회 \(원문 기사 2건 추가\) 본문 추가 열람 2건 \(기간 찾음 2건\)/);
+});

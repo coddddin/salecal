@@ -82,10 +82,10 @@ test("커뮤니티 도우미: 봇 확인 페이지·커뮤니티 도메인·공�
   assert.equal(decodeBody(Buffer.from("c7d1", "hex"), "text/html; charset=EUC-KR"), "한");
 });
 
-test("기본 커뮤니티 감시 대상: 사이트별로 켜고 끌 수 있고, 디시는 꺼진 채, 펨코·아카라이브 수집기는 없음", async () => {
+test("기본 커뮤니티 감시 대상: 사이트별로 켜고 끌 수 있고, 디시·퀘이사존(403)은 꺼진 채, 펨코·아카라이브 수집기는 없음", async () => {
   assert.ok(COMMUNITY_SOURCES.every((s) => DEFAULT_SOURCES.includes(s)));
   assert.ok(COMMUNITY_SOURCES.every((s) => s.kind === "community" && s.brandId === COMMUNITY_BRAND_ID && !s.official && s.site));
-  assert.deepEqual(COMMUNITY_SOURCES.filter((s) => !s.enabled).map((s) => s.site), ["디시인사이드"]);
+  assert.deepEqual(COMMUNITY_SOURCES.filter((s) => !s.enabled).map((s) => s.site), ["퀘이사존", "디시인사이드"]);
   assert.ok(COMMUNITY_SOURCES.find((s) => s.site === "디시인사이드")?.note);
   assert.ok(!COMMUNITY_SOURCES.some((s) => /fmkorea|arca\.live/.test(s.url)));
   assert.ok(COMMUNITY_SOURCES.some((s) => s.url.includes("ppomppu.co.kr/rss.php")));

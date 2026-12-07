@@ -11,6 +11,7 @@ export const OBSOLETE_SOURCE_KEYS = [
   "source:page|coupang|https://www.coupang.com", // 봇 차단(403)
   "source:page|ohou|https://ohou.se", // 홈페이지 전체 감시는 잡음이 많음 → 뉴스 검색
   "source:page|kurly|https://www.kurly.com",
+  "source:community|community|https://www.ppomppu.co.kr/rss.php?id=shopping", // 추정한 게시판 id가 틀림 (글 0개)
 ];
 
 /**
@@ -31,6 +32,12 @@ export const DEFAULT_PATCHES: { id: string; key: string; set: Partial<Source> }[
   { id: "newsroom-render-2026-12-coupang-쿠패세", key: "source:page|coupang|쿠패세", set: { render: true } },
   // CJ 뉴스룸은 robots.txt가 수집을 막아 끈다 (2026-12-02 실행 결과)
   { id: "cj-newsroom-robots-2026-12", key: "source:page|oliveyoung|올영세일", set: { enabled: false } },
+  // 퀘이사존은 데이터센터 IP에 403 (봇 차단) → 우회하지 않고 끈다 (2026-12-07 실행 결과)
+  {
+    id: "quasarzone-403-2026-12",
+    key: "source:community|community|https://quasarzone.com/bbs/qb_saleinfo",
+    set: { enabled: false, note: "2026-12-07 실행에서 HTTP 403 (봇 차단) → 우회하지 않고 꺼 둠" },
+  },
 ];
 
 /**

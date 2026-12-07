@@ -90,8 +90,11 @@ const community = (site: string, url: string, extra: Partial<NewSource> = {}): N
 
 export const COMMUNITY_SOURCES: NewSource[] = [
   community("뽐뿌", "https://www.ppomppu.co.kr/rss.php?id=ppomppu"), // 뽐뿌게시판(국내 핫딜) RSS
-  community("뽐뿌", "https://www.ppomppu.co.kr/rss.php?id=shopping"), // 쇼핑포럼 RSS (게시판 id 추정)
-  community("퀘이사존", "https://quasarzone.com/bbs/qb_saleinfo", { postPattern: "/bbs/qb_saleinfo/views/\\d+" }),
+  community("퀘이사존", "https://quasarzone.com/bbs/qb_saleinfo", {
+    postPattern: "/bbs/qb_saleinfo/views/\\d+",
+    enabled: false,
+    note: "2026-12-07 실행에서 HTTP 403 (봇 차단) → 우회하지 않고 꺼 둠",
+  }),
   community("루리웹", "https://bbs.ruliweb.com/market/board/1020/rss"), // 핫딜 게시판 RSS
   community("클리앙", "https://www.clien.net/service/board/jirum", { postPattern: "/service/board/jirum/\\d+" }), // 알뜰구매
   community("디시인사이드", "https://gall.dcinside.com/board/lists/?id=hotdeal", {

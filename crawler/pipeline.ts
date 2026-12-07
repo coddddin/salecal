@@ -49,6 +49,11 @@ export const FOLLOW_MAX_LINKS = 8;
 export const DISCOVER_FOLLOW_PER_NAME = 6;
 export const DISCOVER_FOLLOW_PER_RUN = 40;
 export const DISCOVER_FOLLOW_RENDERED_PER_RUN = 12;
+/**
+ * 날짜 없는 이름을 "브랜드 + 이름"으로 다시 검색하는 횟수 (실행 전체).
+ * Google 뉴스 링크는 robots.txt가 막아 본문을 열 수 없으므로, 원문 주소를 주는 검색 결과(Bing 등)를 더 얻으려는 것.
+ */
+export const DISCOVER_NAME_SEARCH_PER_RUN = 15;
 /** 커뮤니티: 게시판 하나에서 글 속 링크를 보려고 여는 글 수 (피드 요약에 링크가 없을 때만) */
 export const COMMUNITY_MAX_POSTS_OPENED = 3;
 /** 커뮤니티: 글 속 공식몰 행사 페이지를 여는 수 (게시판 하나당 / 실행 전체) */
@@ -312,7 +317,7 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
   /** 커뮤니티 단서 (게시판별로 모으고 decideCommunity에서 브랜드+행사별로 판정) */
   const communityEvidence: { src: Source; stats: string; signals: CommunitySignal[] }[] = [];
   /** 이번 실행에서 쓴 요청 수 (실행 전체 상한용) */
-  const budget = { discoverFollow: 0, discoverRendered: 0, communityOfficial: 0 };
+  const budget = { discoverFollow: 0, discoverRendered: 0, discoverSearch: 0, communityOfficial: 0 };
   const officialSeen = new Set<string>();
   const knownPatterns = await store.allPatterns();
 
@@ -902,6 +907,8 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
       let followNames = 0;
       let followOpened = 0;
       let followFound = 0;
+      let followSearches = 0;
+      let followSearchHits = 0;
       const needy = [...names.values()]
         .filter((d) => d.publishers.size >= NEWS_MIN_PUBLISHERS && !hasConsensus(d))
         .sort((a, b) => b.publishers.size - a.publishers.size);
@@ -913,6 +920,30 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
         // 이미 기간을 준 언론사·이번에 본 언론사는 건너뛴다 (같은 언론사는 한 표). 원문 링크를 먼저
         const counted = new Set([...d.groups.values()].flatMap((g) => [...g.publishers]));
         const tried = new Set<string>();
+        // 원문 주소로 열 수 있는 기사가 적으면 "브랜드 + 이름"으로 한 번 더 검색해 원문 링크를 모은다
+        const openable = (x: NewsItem) => articleOpenMode(x.link) === "plain" && bodies.get(x.link) === undefined && !counted.has(x.publisher);
+        if (d.mentions.filter(openable).length < DISCOVER_FOLLOW_PER_NAME && budget.discoverSearch < DISCOVER_NAME_SEARCH_PER_RUN) {
+          budget.discoverSearch++;
+          followSearches++;
+          // 기사에 가장 많이 나온 모양으로 검색 (연도 낱말은 빼서 지난 회차 기사가 덜 섞이게)
+          const counts = new Map<string, number>();
+          for (const f of d.forms) counts.set(f, (counts.get(f) ?? 0) + 1);
+          const label = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
+          try {
+            const extra = await deps.news.search(norm(label).includes(norm(aliases[0])) ? label : `${aliases[0]} ${label}`);
+            for (const x of extra) {
+              if (isAggregator(x.publisher) || isCommunity(x.publisher) || d.mentions.some((m) => m.link === x.link)) continue;
+              const age = diffDays(x.date, today);
+              const hay = norm(`${x.title} ${x.description}`);
+              if (age < 0 || age > NEWS_MAX_AGE_DAYS || !queries.some((q) => hay.includes(norm(q)))) continue;
+              if (!mentions(hay, aliases)) continue;
+              d.mentions.push(x);
+              followSearchHits++;
+            }
+          } catch {
+            // 추가 검색 실패는 무시 (기존 기사로 계속)
+          }
+        }
         const queue = [...d.mentions].sort((a, b) => Number(articleOpenMode(a.link) === "render") - Number(articleOpenMode(b.link) === "render"));
         let n = 0;
         for (const it of queue) {
@@ -959,7 +990,11 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
         (articlesRead ? ` (본문 ${articlesRead}건 열람${rendered ? `, 그중 Google 링크 ${rendered}건 브라우저` : ""})` : "") +
         ` → 행사 이름 ${names.size}개` +
         (raw.size > names.size ? ` (비슷한 이름 ${raw.size - names.size}개 합침)` : "") +
-        (followNames ? ` → 날짜 없는 이름 ${followNames}개 본문 추가 열람 ${followOpened}건 (기간 찾음 ${followFound}건)` : "");
+        (followNames
+          ? ` → 날짜 없는 이름 ${followNames}개` +
+            (followSearches ? ` 이름 재검색 ${followSearches}회 (원문 기사 ${followSearchHits}건 추가)` : "") +
+            ` 본문 추가 열람 ${followOpened}건 (기간 찾음 ${followFound}건)`
+          : "");
       discoverEvidence.push({ src, stats, names });
       await store.updateSource(src.id, { lastCheckedAt: now, lastHash: sha(items.map((i) => i.link).sort().join("|")), lastError: "" });
       return { status: "collected", found: names.size };
