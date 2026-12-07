@@ -8,6 +8,7 @@ import { useSubscription } from "@/components/subscription-context";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { ALARM_DAYS, type AlarmDays } from "@/lib/ics";
+import { PushSection } from "./push-section";
 
 const ALARM_LABEL: Record<AlarmDays, string> = { 0: "당일", 1: "1일 전", 3: "3일 전" };
 
@@ -43,7 +44,7 @@ function AlertsPanel() {
     <div>
       <SheetTitle className="text-xl font-bold">내 알림</SheetTitle>
       <SheetDescription className="mt-1 text-sm text-muted">
-        관심 브랜드를 고르면 나만의 캘린더 주소가 생겨요. 구글·애플 캘린더에 추가하면 세일 시작과 종료 전에 알려 줘요.
+        관심 브랜드를 고르면 세일 시작과 마감 전에 푸시 알림이나 캘린더로 알려 줘요.
       </SheetDescription>
     </div>
   );
@@ -126,6 +127,8 @@ function AlertsPanel() {
       </section>
 
       {sub.error && <p className="text-sm text-rose-500">{sub.error}</p>}
+
+      <PushSection uid={sub.user.uid} hasBrands={sub.brands.length > 0} />
 
       <section>
         <h3 className="mb-2 text-sm font-semibold">내 캘린더 주소</h3>
