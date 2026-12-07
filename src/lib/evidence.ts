@@ -1,6 +1,6 @@
 import type { SaleEvent } from "@/data/types";
 
-export type EvidenceKind = "pattern" | "news" | "page" | "manual" | "sample";
+export type EvidenceKind = "pattern" | "history" | "news" | "page" | "manual" | "sample";
 
 export interface Evidence {
   kind: EvidenceKind;
@@ -37,6 +37,10 @@ export function evidenceOf(e: Pick<SaleEvent, "origin" | "basis" | "summary" | "
   }
   if (e.origin === "pattern") {
     return { kind: "pattern", line: "🔁 정기 일정 패턴으로 예상", short: "정기 패턴", domains: [] };
+  }
+  // 과거 기록(최근 5년 조사 자료)에서 옮긴 지난 일정
+  if (e.origin === "history") {
+    return { kind: "history", line: "📚 과거 기록", short: "과거 기록", domains: [] };
   }
   const legacyNews = e.origin === "auto" && !e.basis && /^\s*\[/.test(e.summary ?? "");
   if (e.basis === "news" || legacyNews) {

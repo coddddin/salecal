@@ -3,7 +3,10 @@
 import { collection, getDocs, getFirestore } from "firebase/firestore";
 import { useEffect, useMemo, useState } from "react";
 import { useBrands } from "@/components/brands-context";
+import { learnSeriesModels, nextPredicted } from "../../../crawler/history-model";
+import { HISTORY } from "@/data/history";
 import type { Source } from "@/data/types";
+import { todayKST } from "@/lib/dates";
 import { firebaseApp } from "@/lib/firebase";
 import { cn } from "@/lib/utils";
 import { ago } from "./sources-tab";
@@ -101,6 +104,52 @@ export function DiagnosticsTab({ lastRun }: { lastRun: RunInfo | null }) {
           </table>
         </div>
       )}
+      <SeriesModels />
     </section>
+  );
+}
+
+/** 과거 기록(최근 5년)에서 배운 행사별 규칙 */
+function SeriesModels() {
+  const { byId } = useBrands();
+  const today = useMemo(() => todayKST(), []);
+  const models = useMemo(() => learnSeriesModels(HISTORY).map((m) => ({ m, next: nextPredicted(m, today) })), [today]);
+  return (
+    <div className="overflow-x-auto rounded-xl border bg-surface">
+      <p className="border-b bg-surface-2 px-3 py-2 text-xs font-semibold">과거 기록 예측 규칙 ({models.length}개 · 기록 {HISTORY.length}건)</p>
+      <table className="w-full min-w-[640px] text-left text-xs">
+        <thead className="border-b text-muted">
+          <tr>
+            <th className="px-3 py-2 font-medium">브랜드</th>
+            <th className="px-3 py-2 font-medium">행사</th>
+            <th className="px-3 py-2 font-medium">회차</th>
+            <th className="px-3 py-2 font-medium">규칙</th>
+            <th className="px-3 py-2 font-medium">신뢰도</th>
+            <th className="px-3 py-2 font-medium">다음 예상</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y">
+          {models.map(({ m, next }) => (
+            <tr key={`${m.brandId}|${m.series}`} className="align-top">
+              <td className="px-3 py-2 font-semibold whitespace-nowrap">{byId[m.brandId]?.name ?? m.brandId}</td>
+              <td className="px-3 py-2 whitespace-nowrap">{m.series}</td>
+              <td className="px-3 py-2">{m.n}</td>
+              <td className="px-3 py-2 text-muted">{m.explanation}</td>
+              <td className="px-3 py-2 whitespace-nowrap">
+                {m.level} ({m.confidence.toFixed(2)})
+              </td>
+              <td className="px-3 py-2 whitespace-nowrap">{next ? `${next.start} ~ ${next.end}` : "-"}</td>
+            </tr>
+          ))}
+          {models.length === 0 && (
+            <tr>
+              <td colSpan={6} className="p-6 text-center text-muted">
+                회차가 2개 이상인 과거 기록이 아직 없어요.
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
   );
 }

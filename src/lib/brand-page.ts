@@ -1,3 +1,5 @@
+import { learnSeries, nextPredicted, seriesKey, type ConfidenceLevel } from "../../crawler/history-model";
+import type { HistoryEntry } from "@/data/history/types";
 import type { Pattern, SaleEvent } from "@/data/types";
 import { addDays, diffDays, rangeLabel } from "./dates";
 import { displayTitle } from "./display";
@@ -103,4 +105,76 @@ export function brandDescription(
   if (!next) return `${brandName} 세일 일정과 정기 세일 패턴을 한눈에 확인하세요. 아직 알려진 다음 일정은 없어요.`;
   const title = displayTitle(next.title);
   return `${brandName}의 다음 세일은 ${title}, ${rangeLabel(next.start, next.end)}${next.expected ? " 예상" : ""}입니다. 지난 일정과 정기 세일 패턴도 확인하세요.`;
+}
+
+/** "YYYY-MM-DD" → "M/D" */
+const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
+
+export interface SeriesHistoryView {
+  series: string;
+  /** 오래된 해부터. label이 null이면 그해 기록 없음 */
+  years: { year: number; label: string | null }[];
+  /** 배운 규칙 한 문장 (회차가 1개뿐이면 null) */
+  rule: string | null;
+  /** 시기별 규칙 (연 여러 번 열리는 행사) */
+  slotRules: string[];
+  level: ConfidenceLevel | null;
+  confidence: number | null;
+  n: number;
+  next: { start: string; end: string } | null;
+  sourceUrl: string;
+}
+
+/** 한 해의 회차들을 짧게: 1번이면 "11/1~11/11", 몇 번이면 시작일만 "3/1, 5/31", 많으면 "12회" */
+function yearLabel(list: HistoryEntry[]): string {
+  if (list.length === 1) return `${md(list[0].start)}~${md(list[0].end)}`;
+  if (list.length <= 4) return list.map((e) => md(e.start)).join(", ");
+  return `${list.length}회`;
+}
+
+/**
+ * 브랜드 페이지 "최근 5년" 섹션: 행사별 연도 목록 + 배운 규칙·신뢰도·다음 예상일.
+ * 연도는 올해 포함 최근 span년 (시작일의 해 기준).
+ */
+export function brandHistory(history: HistoryEntry[], brandId: string, today: string, span = 5): SeriesHistoryView[] {
+  const groups = new Map<string, HistoryEntry[]>();
+  for (const e of history) {
+    if (e.brandId !== brandId) continue;
+    const k = seriesKey(e.brandId, e.series);
+    groups.set(k, [...(groups.get(k) ?? []), e]);
+  }
+  const ty = Number(today.slice(0, 4));
+  const out: SeriesHistoryView[] = [];
+  for (const list of groups.values()) {
+    const sorted = [...list].sort((a, b) => cmp(a.start, b.start));
+    const model = learnSeries(sorted);
+    const next = model ? nextPredicted(model, today) : null;
+    const years = Array.from({ length: span }, (_, i) => ty - span + 1 + i).map((year) => {
+      const inYear = sorted.filter((e) => Number(e.start.slice(0, 4)) === year);
+      return { year, label: inYear.length ? yearLabel(inYear) : null };
+    });
+    out.push({
+      series: sorted[0].series,
+      years,
+      rule: model?.explanation ?? null,
+      slotRules: model && model.slots.length > 1 ? model.slots.map((s) => `${s.month}월: ${s.explanation}`) : [],
+      level: model?.level ?? null,
+      confidence: model?.confidence ?? null,
+      n: sorted.length,
+      next: next ? { start: next.start, end: next.end } : null,
+      sourceUrl: sorted[sorted.length - 1].sourceUrl,
+    });
+  }
+  return out.sort((a, b) => cmp(a.next?.start ?? "9999", b.next?.start ?? "9999") || a.series.localeCompare(b.series));
+}
+
+/** 과거 기록 규칙으로 가장 먼저 열릴 것으로 보이는 회차 (브랜드 페이지 히어로용) */
+export function nextHistoryEvent(views: SeriesHistoryView[]): PatternOccurrence | null {
+  const v = views.filter((x) => x.next).sort((a, b) => cmp(a.next!.start, b.next!.start))[0];
+  return v ? { title: v.series, start: v.next!.start, end: v.next!.end, sourceUrl: v.sourceUrl } : null;
+}
+
+/** 과거 기록으로 규칙을 배운 행사 이름 (기본 패턴 목록에서 빼기용) */
+export function modeledSeries(views: SeriesHistoryView[]): Set<string> {
+  return new Set(views.filter((v) => v.rule).map((v) => v.series.replace(/\s+/g, "").toLowerCase()));
 }

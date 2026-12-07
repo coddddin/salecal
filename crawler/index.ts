@@ -1,6 +1,8 @@
 import { mkdirSync, writeFileSync } from "node:fs";
+import { HISTORY } from "../src/data/history";
 import { todayKST } from "../src/lib/dates";
 import { syncDefaults } from "./defaults";
+import { syncHistory } from "./history-sync";
 import { httpFetcher } from "./fetch";
 import { FirestoreStore, firestoreFromEnv } from "./firestore-store";
 import { bingNews, combineNews, googleNews, naverNews, type NewsSearch } from "./news";
@@ -13,6 +15,9 @@ async function main() {
 
   // 코드의 기본 감시 목록·반복 패턴을 Firestore에 반영 (관리자가 지운 항목은 그대로 둠)
   const defaults = await syncDefaults(store);
+  const today = todayKST();
+  // 최근 5년 과거 기록 중 끝난 회차를 지난 일정으로 반영 (고정 id, 관리자가 고친·지운 건 그대로)
+  const history = await syncHistory(store, today, { history: HISTORY });
 
   // Google(제목) + Bing(원문 링크·요약, 키 불필요). 네이버 구 API 키가 있으면 함께 사용
   const newsSources: NewsSearch[] = [googleNews, bingNews];
@@ -22,7 +27,7 @@ async function main() {
   const summary = await runCrawl(
     store,
     { fetcher: httpFetcher, news: combineNews(newsSources) },
-    { today: todayKST(), now: new Date().toISOString(), force: process.argv.includes("--force") },
+    { today, now: new Date().toISOString(), force: process.argv.includes("--force"), history: HISTORY },
   );
   await db.collection("meta").doc("lastRun").set(summary); // 관리자 화면 표시용
 
@@ -38,7 +43,7 @@ async function main() {
       result: s.lastError || s.lastResult || "",
     }))
     .sort((a, b) => a.brand.localeCompare(b.brand) || a.kind.localeCompare(b.kind));
-  const report = { ...summary, defaults, sources };
+  const report = { ...summary, defaults, history, sources };
   console.log(JSON.stringify(report, null, 2));
   mkdirSync("crawler/runs", { recursive: true });
   writeFileSync("crawler/runs/last-run.json", JSON.stringify(report, null, 2) + "\n");
