@@ -56,7 +56,7 @@ export function LoginButtons({ className, initialError = null }: { className?: s
         </Button>
       )}
       {error && (
-        <p role="alert" className="text-xs leading-relaxed text-rose-500">
+        <p role="alert" className="text-xs leading-relaxed text-danger">
           {error}
         </p>
       )}

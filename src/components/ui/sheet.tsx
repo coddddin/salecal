@@ -27,7 +27,7 @@ export function SheetContent({
         {...props}
       >
         {children}
-        <Dialog.Close className="absolute top-4 right-4 rounded-md p-1 text-muted hover:bg-surface-2 hover:text-foreground" aria-label="닫기">
+        <Dialog.Close className="absolute top-2.5 right-2.5 grid size-10 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-foreground" aria-label="닫기">
           <X className="size-5" />
         </Dialog.Close>
       </Dialog.Content>

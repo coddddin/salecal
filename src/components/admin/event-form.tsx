@@ -185,7 +185,7 @@ function EventForm({ editing, onSaved }: { editing: SaleEvent | "new"; onSaved: 
         </label>
       )}
 
-      {saveError && <p className="text-sm text-rose-500">저장 실패: {saveError}</p>}
+      {saveError && <p className="text-sm text-danger">저장 실패: {saveError}</p>}
 
       <Button type="submit" disabled={saving}>
         {saving ? "저장 중…" : isNew ? "추가" : "저장"}
@@ -220,7 +220,7 @@ function Field({
     <Wrap className="flex flex-col gap-1.5" {...(group ? { role: "group", "aria-label": label } : {})}>
       <span className="text-sm font-medium">{label}</span>
       {children}
-      {error ? <span className="text-xs text-rose-500">{error}</span> : hint ? <span className="text-xs text-muted">{hint}</span> : null}
+      {error ? <span className="text-xs text-danger">{error}</span> : hint ? <span className="text-xs text-muted">{hint}</span> : null}
     </Wrap>
   );
 }

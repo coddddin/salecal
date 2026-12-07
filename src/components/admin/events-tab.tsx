@@ -125,7 +125,7 @@ export function EventsTab() {
                 {e.origin === "auto" && <span className="ml-1.5 text-[11px] text-muted">🤖 자동</span>}
                 {e.origin === "pattern" && <span className="ml-1.5 text-[11px] text-muted">🔁 패턴 예상</span>}
                 {e.hidden && (
-                  <span className="ml-1.5 rounded-full bg-rose-500/15 px-1.5 text-[11px] text-rose-500">
+                  <span className="ml-1.5 rounded-full bg-rose-500/15 px-1.5 text-[11px] text-danger">
                     {e.hiddenReason === "cancelled"
                       ? "취소·연기로 숨김"
                       : e.hiddenReason === "unsupported"

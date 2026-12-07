@@ -13,7 +13,7 @@ import { catVar } from "./shared";
 
 export function StatusPill({ event }: { event: SaleEvent }) {
   return event.status === "confirmed" ? (
-    <span className="rounded-full bg-live/15 px-2 py-0.5 text-[11px] font-semibold text-live">확정</span>
+    <span className="rounded-full bg-live/10 px-2 py-0.5 text-[11px] font-semibold text-live">확정</span>
   ) : (
     <span className="rounded-full border border-dashed px-2 py-0.5 text-[11px] font-semibold text-muted">예상</span>
   );
@@ -33,7 +33,7 @@ export function TimingLabel({ event, today }: { event: SaleEvent; today: string 
   if (phase === "live") {
     const left = daysLeft(event, today);
     return (
-      <span className={cn("text-xs font-semibold", left <= 2 ? "text-rose-500" : "text-live")}>
+      <span className={cn("text-xs font-semibold", left <= 2 ? "text-danger" : "text-live")}>
         {left === 0 ? "오늘 종료" : `D-${left} 종료`}
       </span>
     );
@@ -64,7 +64,7 @@ export function EventCard({ event, today, onClick }: { event: SaleEvent; today: 
             <Link
               href={`/brand/${encodeURIComponent(brand.id)}`}
               prefetch={false}
-              className="relative z-10 font-semibold hover:underline"
+              className="relative z-10 -mx-2 -my-2 px-2 py-2 font-semibold hover:underline"
               style={{ color: accent }}
               title={`${brand.name} 세일 일정 보기`}
             >

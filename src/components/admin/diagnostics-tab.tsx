@@ -61,13 +61,13 @@ export function DiagnosticsTab({ lastRun }: { lastRun: RunInfo | null }) {
             <b className="text-foreground">마지막 실행</b> {ago(lastRun.at)} · 새 일정 {lastRun.created.length}
             {lastRun.discovered?.length ? ` (새로 찾은 행사 ${lastRun.discovered.map((d) => d.name).join(", ")})` : ""} · 확정 {lastRun.confirmed.length} · 날짜 정정{" "}
             {lastRun.corrected?.length ?? 0} · 숨김 {lastRun.hidden?.length ?? 0} · 예상 {lastRun.predicted?.length ?? 0} · 승인 대기 +{lastRun.candidates} · 감시{" "}
-            {lastRun.sources.length}곳 · 오류 <span className={cn(errorCount > 0 && "font-semibold text-rose-500")}>{errorCount}</span>
+            {lastRun.sources.length}곳 · 오류 <span className={cn(errorCount > 0 && "font-semibold text-danger")}>{errorCount}</span>
           </>
         ) : (
           "실행 기록이 아직 없어요."
         )}
       </div>
-      {err && <p className="rounded-lg bg-surface-2 px-3 py-2 text-sm text-rose-500">{err}</p>}
+      {err && <p className="rounded-lg bg-surface-2 px-3 py-2 text-sm text-danger">{err}</p>}
       {!items && !err && <p className="text-sm text-muted">불러오는 중…</p>}
       {sorted && (
         <div className="overflow-x-auto rounded-xl border bg-surface">
@@ -90,7 +90,7 @@ export function DiagnosticsTab({ lastRun }: { lastRun: RunInfo | null }) {
                   <td className="max-w-[220px] px-3 py-2 break-all">{s.kind === "news" || s.kind === "discover" ? s.query : s.follow ? `“${s.query}” · ${s.url}` : s.url}</td>
                   <td className="px-3 py-2 whitespace-nowrap">{s.enabled ? "켜짐" : "꺼짐"}</td>
                   <td className="px-3 py-2 whitespace-nowrap text-muted">{ago(s.lastCheckedAt)}</td>
-                  <td className={cn("px-3 py-2", s.lastError ? "text-rose-500" : "text-muted")}>{s.lastError || s.lastResult || "-"}</td>
+                  <td className={cn("px-3 py-2", s.lastError ? "text-danger" : "text-muted")}>{s.lastError || s.lastResult || "-"}</td>
                 </tr>
               ))}
               {sorted.length === 0 && (

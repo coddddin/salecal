@@ -101,7 +101,7 @@ export function RequestsTab() {
           </div>
           {r.test && (
             <div className="rounded-lg bg-surface-2 px-3 py-2 text-xs text-muted">
-              {r.test.error && <p className="text-rose-500">{r.test.error}</p>}
+              {r.test.error && <p className="text-danger">{r.test.error}</p>}
               {r.test.pages.map((p) => (
                 <p key={p.url} className="truncate">
                   {p.found > 0 ? "✅" : "·"} {p.url} — 일정 {p.found}개
@@ -281,7 +281,7 @@ function ApproveForm({
           공식 출처 (자동 등록 허용)
         </label>
       )}
-      {error && <p className="text-sm text-rose-500">{error}</p>}
+      {error && <p className="text-sm text-danger">{error}</p>}
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
           취소

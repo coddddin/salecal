@@ -142,7 +142,7 @@ export function SourcesTab() {
               )}
               {s.render && <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] text-muted">브라우저</span>}
               {s.kind !== "news" && s.kind !== "discover" && s.official && <span className="rounded-full bg-live/15 px-2 py-0.5 text-[11px] font-semibold text-live">공식</span>}
-              <span className={cn("w-full text-xs", s.lastError ? "text-rose-500" : "text-muted")}>
+              <span className={cn("w-full text-xs", s.lastError ? "text-danger" : "text-muted")}>
                 {s.lastError ? s.lastError : `확인 ${ago(s.lastCheckedAt)}${s.lastResult ? ` · ${s.lastResult}` : ""}`}
               </span>
               <span className="ml-auto flex">
@@ -275,7 +275,7 @@ function SourceForm({
           </label>
         </>
       )}
-      {error && <p className="text-sm text-rose-500">{error}</p>}
+      {error && <p className="text-sm text-danger">{error}</p>}
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" onClick={onCancel}>
           취소
@@ -443,7 +443,7 @@ function PatternForm({ brands, onSave, onCancel }: { brands: { id: string; name:
         </select>
       </div>
       <input className={input} value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} placeholder="근거 링크 https:// (기사, 공식 공지)" aria-label="근거 링크" />
-      {error && <p className="text-sm text-rose-500">{error}</p>}
+      {error && <p className="text-sm text-danger">{error}</p>}
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" onClick={onCancel}>
           취소

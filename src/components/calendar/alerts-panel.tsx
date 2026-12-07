@@ -125,7 +125,7 @@ function AlertsPanel() {
         <p className="mt-1 text-xs text-muted">3일 이상 이어지는 세일은 종료 전날 &quot;곧 종료&quot; 알림도 있어요.</p>
       </section>
 
-      {sub.error && <p className="text-sm text-rose-500">{sub.error}</p>}
+      {sub.error && <p className="text-sm text-danger">{sub.error}</p>}
 
       <section>
         <h3 className="mb-2 text-sm font-semibold">내 캘린더 주소</h3>

@@ -59,17 +59,18 @@ export function KakaoAuthClient() {
 
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center gap-4 p-6 text-center">
+      <h1 className="sr-only">카카오 로그인</h1>
       {error ? (
         <>
-          <p role="alert" className="max-w-sm text-sm leading-relaxed text-rose-500">
+          <p role="alert" className="max-w-sm text-sm leading-relaxed text-danger">
             {error}
           </p>
           <div className="flex gap-3 text-sm">
             {/* API 라우트로 가는 전체 페이지 이동이라 Link 대신 a */}
-            <a href={`/api/auth/kakao/start?returnTo=${encodeURIComponent(returnTo)}`} className="text-accent underline underline-offset-2">
+            <a href={`/api/auth/kakao/start?returnTo=${encodeURIComponent(returnTo)}`} className="-my-2 py-2 text-accent underline underline-offset-2">
               카카오 로그인 다시 시도
             </a>
-            <Link href={returnTo} className="text-muted underline underline-offset-2">
+            <Link href={returnTo} className="-my-2 py-2 text-muted underline underline-offset-2">
               돌아가기
             </Link>
           </div>

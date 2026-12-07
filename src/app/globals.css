@@ -13,7 +13,11 @@
   --border: #e4e4e0;
   --accent: #4f46e5;
   --accent-fg: #ffffff;
-  --live: #16a34a;
+  --live: #137133;
+  /* 글자색으로 쓰는 경고·요일색 (흰 바탕에서 대비 4.5:1 이상) */
+  --danger: #be123c;
+  --sunday: #be123c;
+  --saturday: #0369a1;
 
   --cat-beauty: #db2777;
   --cat-fashion: #7c3aed;
@@ -23,16 +27,16 @@
   --cat-food: #65a30d;
 
   /* 브랜드 강조색 10색 (막대 왼쪽 선·브랜드 라벨). 색상환을 고르게 나눔 */
-  --brand-0: oklch(0.56 0.2 25);
-  --brand-1: oklch(0.58 0.16 60);
-  --brand-2: oklch(0.58 0.14 100);
-  --brand-3: oklch(0.56 0.16 140);
-  --brand-4: oklch(0.56 0.12 175);
-  --brand-5: oklch(0.56 0.12 215);
-  --brand-6: oklch(0.54 0.18 255);
-  --brand-7: oklch(0.54 0.21 290);
-  --brand-8: oklch(0.56 0.22 325);
-  --brand-9: oklch(0.56 0.2 355);
+  --brand-0: oklch(0.5 0.2 25);
+  --brand-1: oklch(0.52 0.16 60);
+  --brand-2: oklch(0.52 0.14 100);
+  --brand-3: oklch(0.5 0.16 140);
+  --brand-4: oklch(0.5 0.12 175);
+  --brand-5: oklch(0.5 0.12 215);
+  --brand-6: oklch(0.48 0.18 255);
+  --brand-7: oklch(0.48 0.21 290);
+  --brand-8: oklch(0.5 0.22 325);
+  --brand-9: oklch(0.5 0.2 355);
 }
 
 /* 다크 테마 (Higgsfield 계열: 깊은 검정 + 라임 포인트) */
@@ -46,6 +50,9 @@
   --accent: #c6f432;
   --accent-fg: #0b0b0d;
   --live: #c6f432;
+  --danger: #fb7185;
+  --sunday: #fb7185;
+  --saturday: #38bdf8;
 
   --cat-beauty: #f472b6;
   --cat-fashion: #a78bfa;
@@ -76,6 +83,9 @@
   --color-accent: var(--accent);
   --color-accent-fg: var(--accent-fg);
   --color-live: var(--live);
+  --color-danger: var(--danger);
+  --color-sunday: var(--sunday);
+  --color-saturday: var(--saturday);
   --font-sans: "Pretendard Variable", Pretendard, system-ui, sans-serif;
 }
 
@@ -83,6 +93,15 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);
+  /* 한국어는 어절 단위로 줄바꿈 ("하세/요" 처럼 글자 중간에서 끊기지 않게), 긴 주소는 필요할 때만 끊음 */
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
+/* 키보드 포커스 표시: 버튼·링크·달력 막대 등 전부 같은 고리 (Button 은 자체 ring 사용) */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 * {

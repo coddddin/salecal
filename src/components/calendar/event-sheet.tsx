@@ -179,7 +179,7 @@ function FollowButton({ brandId }: { brandId: string }) {
 
 function FollowHint({ brandId }: { brandId: string }) {
   const sub = useSubscription();
-  if (sub.error) return <p className="text-center text-xs text-rose-500">{sub.error}</p>;
+  if (sub.error) return <p className="text-center text-xs text-danger">{sub.error}</p>;
   if (!sub.user || !sub.isFollowing(brandId)) return null;
   return <p className="text-center text-xs text-muted">알림 받는 중 · 사이드바의 &apos;내 알림&apos;에서 캘린더 주소를 확인하세요</p>;
 }

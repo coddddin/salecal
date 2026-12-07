@@ -30,7 +30,7 @@ export function MonthView({ month, today, events, onSelect, onSelectDay }: Props
         {WD.map((d, i) => (
           <div
             key={d}
-            className={cn("py-2 text-center text-xs font-medium text-muted", i === 0 && "text-rose-500", i === 6 && "text-sky-500")}
+            className={cn("py-2 text-center text-xs font-medium text-muted", i === 0 && "text-sunday", i === 6 && "text-saturday")}
           >
             {d}
           </div>
@@ -56,21 +56,24 @@ export function MonthView({ month, today, events, onSelect, onSelectDay }: Props
                       outside && "bg-surface-2/40",
                     )}
                     style={{ minHeight: 34 + lanes * LANE_H + 22 }}
-                    aria-label={`${day} 일정 보기`}
                   >
+                    <span className="sr-only">{parse(day).getUTCMonth() + 1}월 </span>
                     <span
                       className={cn(
                         "grid size-6 place-items-center rounded-full text-xs font-medium",
                         outside && "text-muted/60",
-                        !outside && i === 0 && "text-rose-500",
-                        !outside && i === 6 && "text-sky-500",
+                        !outside && i === 0 && "text-sunday",
+                        !outside && i === 6 && "text-saturday",
                         isToday && "bg-accent font-bold text-accent-fg",
                       )}
                     >
                       {parse(day).getUTCDate()}
                     </span>
+                    <span className="sr-only">일 일정 보기</span>
                     {week.hidden[day] ? (
-                      <span className="mt-auto text-[11px] font-medium text-muted">+{week.hidden[day]}개 더</span>
+                      <span className="mt-auto text-[11px] leading-none font-medium whitespace-nowrap text-muted">
+                        +{week.hidden[day]}<span className="max-sm:sr-only">개 더</span>
+                      </span>
                     ) : null}
                   </button>
                 );
