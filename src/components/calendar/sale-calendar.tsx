@@ -39,10 +39,15 @@ export function SaleCalendar({ events, today, isSample }: { events: SaleEvent[];
   const myBrands = useMemo(() => (sub.user && sub.brands.length ? new Set(sub.brands) : null), [sub.user, sub.brands]);
   const onlyMine = mineOnly && myBrands !== null;
   const [month, setMonth] = useState(monthKey(today));
-  // 좁은 화면은 목록이 기본. 서버/하이드레이션 중에는 "month"로 렌더하고, 탭을 누르면 그 선택이 우선
-  const narrow = useSyncExternalStore(subscribeNarrow, isNarrow, () => false);
+  // 좁은 화면은 목록이 기본, 탭을 누르면 그 선택이 우선.
+  // 서버·하이드레이션 중에는 화면 폭을 알 수 없어(null) 달력·목록을 둘 다 그리고 CSS(sm 미디어쿼리)로 하나만 보여 준다.
+  // 그래서 첫 화면이 "달력 → 목록"으로 바뀌는 깜빡임이 없고, 폭을 알게 되면 보이는 쪽만 남긴다.
+  const narrow = useSyncExternalStore<boolean | null>(subscribeNarrow, isNarrow, () => null);
   const [chosenView, setView] = useState<View | null>(null);
-  const view: View = chosenView ?? (narrow ? "list" : "month");
+  const view: View | null = chosenView ?? (narrow === null ? null : narrow ? "list" : "month");
+  const auto = view === null;
+  const showMonth = view === null || view === "month";
+  const showList = view === null || view === "list";
   const [sheet, setSheet] = useState<SheetState>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   // ?brand=<id> 로 들어오면 그 브랜드만 먼저 선택 ("/"를 정적으로 두려고 브라우저 주소에서 읽는다)
@@ -135,25 +140,27 @@ export function SaleCalendar({ events, today, isSample }: { events: SaleEvent[];
             </Button>
           </div>
 
-          <div className="flex w-full items-center gap-2 lg:w-auto">
-            {view === "month" && (
-              <>
-                <Button variant="outline" size="sm" onClick={() => setMonth(monthKey(today))}>
-                  오늘
-                </Button>
-                <Button variant="ghost" size="icon" onClick={() => setMonth(shiftMonth(month, -1))} aria-label="이전 달">
-                  <ChevronLeft />
-                </Button>
-                <Button variant="ghost" size="icon" onClick={() => setMonth(shiftMonth(month, 1))} aria-label="다음 달">
-                  <ChevronRight />
-                </Button>
-                <h1 className="text-xl font-bold tabular-nums sm:text-2xl">
-                  {y}년 {m}월
-                </h1>
-              </>
-            )}
-            {view === "list" && <h1 className="text-xl font-bold sm:text-2xl">세일 모아보기</h1>}
-          </div>
+          {showMonth && (
+            <div className={cn("flex w-full items-center gap-2 lg:w-auto", auto && "max-sm:hidden")}>
+              <Button variant="outline" size="sm" onClick={() => setMonth(monthKey(today))}>
+                오늘
+              </Button>
+              <Button variant="ghost" size="icon" onClick={() => setMonth(shiftMonth(month, -1))} aria-label="이전 달">
+                <ChevronLeft />
+              </Button>
+              <Button variant="ghost" size="icon" onClick={() => setMonth(shiftMonth(month, 1))} aria-label="다음 달">
+                <ChevronRight />
+              </Button>
+              <h1 className="text-xl font-bold tabular-nums sm:text-2xl">
+                {y}년 {m}월
+              </h1>
+            </div>
+          )}
+          {showList && (
+            <div className={cn("flex w-full items-center gap-2 lg:w-auto", auto && "sm:hidden")}>
+              <h1 className="text-xl font-bold sm:text-2xl">세일 모아보기</h1>
+            </div>
+          )}
 
           <div className="ml-auto flex items-center gap-2 max-lg:w-full">
             <div className="flex rounded-lg border bg-surface p-0.5 max-lg:flex-1" role="tablist">
@@ -166,11 +173,17 @@ export function SaleCalendar({ events, today, isSample }: { events: SaleEvent[];
                 <button
                   key={v}
                   role="tab"
-                  aria-selected={view === v}
+                  aria-selected={auto ? v === "month" : view === v}
                   onClick={() => setView(v)}
                   className={cn(
-                    "flex flex-1 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium",
-                    view === v ? "bg-foreground text-background" : "text-muted hover:text-foreground",
+                    "flex flex-1 items-center justify-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium max-lg:py-2.5",
+                    auto
+                      ? v === "month"
+                        ? "text-muted hover:text-foreground sm:bg-foreground sm:text-background"
+                        : "bg-foreground text-background sm:bg-transparent sm:text-muted sm:hover:text-foreground"
+                      : view === v
+                        ? "bg-foreground text-background"
+                        : "text-muted hover:text-foreground",
                   )}
                 >
                   <Icon className="size-4" /> {text}
@@ -219,19 +232,22 @@ export function SaleCalendar({ events, today, isSample }: { events: SaleEvent[];
           <Stat label="다음 시작" value={stats.nextStart ? `D-${daysUntil(stats.nextStart, today)}` : "—"} sub={describe(stats.nextStart)} />
         </div>
 
-        {view === "month" ? (
-          <>
-          <MonthView
-            month={month}
-            today={today}
-            events={visible}
-            onSelect={(event) => setSheet({ kind: "event", event })}
-            onSelectDay={(day) => setSheet({ kind: "day", day, events: visible.filter((e) => e.start <= day && e.end >= day) })}
-          />
-          <Legend />
-          </>
-        ) : (
-          <ListView today={today} events={visible} onSelect={(event) => setSheet({ kind: "event", event })} />
+        {showMonth && (
+          <div className={cn(auto && "max-sm:hidden")}>
+            <MonthView
+              month={month}
+              today={today}
+              events={visible}
+              onSelect={(event) => setSheet({ kind: "event", event })}
+              onSelectDay={(day) => setSheet({ kind: "day", day, events: visible.filter((e) => e.start <= day && e.end >= day) })}
+            />
+            <Legend />
+          </div>
+        )}
+        {showList && (
+          <div className={cn(auto && "sm:hidden")}>
+            <ListView today={today} events={visible} onSelect={(event) => setSheet({ kind: "event", event })} />
+          </div>
         )}
       </main>
 
@@ -276,7 +292,7 @@ function Stat({ label, value, sub, accent, danger }: { label: string; value: num
   return (
     <div className="min-w-0 rounded-xl border bg-surface px-3 py-2.5">
       <div className="text-xs text-muted">{label}</div>
-      <div className={cn("text-2xl font-bold tabular-nums", accent && "text-live", danger && "text-rose-500")}>{value}</div>
+      <div className={cn("text-2xl font-bold tabular-nums", accent && "text-live", danger && "text-danger")}>{value}</div>
       {sub !== undefined && <div className="mt-0.5 h-4 truncate text-[11px] leading-4 text-muted">{sub}</div>}
     </div>
   );
