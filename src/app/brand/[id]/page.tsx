@@ -26,7 +26,7 @@ import { rangeLabel, todayKST } from "@/lib/dates";
 import { displayTitle } from "@/lib/display";
 import { evidenceOf } from "@/lib/evidence";
 import { listBrandEvents, listBrands } from "@/lib/events-repo";
-import { SITE_NAME } from "@/lib/site";
+import { SITE_NAME, SITE_URL } from "@/lib/site";
 
 async function loadBrandPage(id: string) {
   "use cache";
@@ -61,6 +61,30 @@ function nextInfo(events: SaleEvent[], brandId: string, today: string) {
   return occ ? { title: occ.title, start: occ.start, end: occ.end, expected: true } : null;
 }
 
+/** 구조화 데이터(Event): 공식 확인된(confirmed) 앞으로의 행사만. 예상 일정은 실제 행사가 아니라 넣지 않는다. */
+function eventJsonLd(brand: { id: string; name: string; url: string }, upcoming: SaleEvent[]) {
+  const pageUrl = `${SITE_URL}/brand/${encodeURIComponent(brand.id)}`;
+  const items = upcoming
+    .filter((e) => e.status === "confirmed" && !e.sample)
+    .slice(0, 10)
+    .map((e) => ({
+      "@type": "Event",
+      name: displayTitle(e.title).includes(brand.name) ? displayTitle(e.title) : `${brand.name} ${displayTitle(e.title)}`,
+      startDate: e.start,
+      endDate: e.end,
+      eventStatus: "https://schema.org/EventScheduled",
+      eventAttendanceMode: "https://schema.org/OnlineEventAttendanceMode",
+      location: { "@type": "VirtualLocation", url: brand.url },
+      organizer: { "@type": "Organization", name: brand.name, url: brand.url },
+      url: pageUrl,
+      // summary 는 수집기가 기사 문장을 그대로 담은 경우가 많아 구조화 데이터에는 넣지 않는다
+      ...(e.discount ? { description: `${brand.name} 할인 ${e.discount}` } : {}),
+    }));
+  if (items.length === 0) return null;
+  // </script> 로 닫히지 않도록 < 를 이스케이프
+  return JSON.stringify(items.length === 1 ? { "@context": "https://schema.org", ...items[0] } : { "@context": "https://schema.org", "@graph": items }).replace(/</g, "\\u003c");
+}
+
 export async function generateMetadata({ params }: PageProps<"/brand/[id]">): Promise<Metadata> {
   const { id } = await params;
   const { today, brand, events } = await loadBrandPage(id);
@@ -88,11 +112,13 @@ export default async function BrandPage({ params }: PageProps<"/brand/[id]">) {
   const { patterns, history } = brandRules(id, today);
   const predicted = next ? null : (nextHistoryEvent(history) ?? nextPatternEvent(patterns, today));
   const { upcoming, past } = splitEvents(events, today);
+  const jsonLd = eventJsonLd(brand, upcoming);
 
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-5 sm:px-6">
+      {jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd }} />}
       <nav aria-label="이동 경로" className="mb-4 flex items-center gap-1.5 text-sm text-muted">
-        <Link href="/" className="inline-flex items-center gap-1 hover:text-foreground">
+        <Link href="/" className="-my-2.5 inline-flex items-center gap-1 py-2.5 hover:text-foreground">
           <ArrowLeft className="size-4" /> 세일 달력
         </Link>
         <span aria-hidden>/</span>
@@ -108,7 +134,7 @@ export default async function BrandPage({ params }: PageProps<"/brand/[id]">) {
           href={brand.url}
           target="_blank"
           rel="noopener noreferrer"
-          className="ml-auto inline-flex items-center gap-1 text-sm text-muted underline-offset-2 hover:text-foreground hover:underline"
+          className="ml-auto -my-2.5 inline-flex items-center gap-1 py-2.5 text-sm text-muted underline-offset-2 hover:text-foreground hover:underline"
         >
           공식 사이트 <ExternalLink className="size-3.5" />
         </a>
@@ -219,11 +245,11 @@ export default async function BrandPage({ params }: PageProps<"/brand/[id]">) {
         ) : (
           <ul className="divide-y rounded-xl border bg-surface">
             {past.map((e) => (
-              <li key={e.id} className="flex flex-col gap-0.5 px-3 py-2.5">
-                <a href={e.sourceUrl} target="_blank" rel="noopener noreferrer" className="truncate font-medium hover:underline">
+              <li key={e.id} className="flex flex-col px-3 py-1">
+                <a href={e.sourceUrl} target="_blank" rel="noopener noreferrer" className="truncate py-2 font-medium hover:underline">
                   {displayTitle(e.title)}
                 </a>
-                <span className="text-xs text-muted">
+                <span className="pb-1 text-xs text-muted">
                   {rangeLabel(e.start, e.end)}
                   {e.discount ? ` · ${e.discount}` : ""}
                 </span>
@@ -234,7 +260,7 @@ export default async function BrandPage({ params }: PageProps<"/brand/[id]">) {
       </section>
 
       <p className="mt-8 text-center text-xs text-muted">
-        <Link href="/" className="underline underline-offset-2 hover:text-foreground">
+        <Link href="/" className="inline-block py-3 underline underline-offset-2 hover:text-foreground">
           전체 세일 달력으로 돌아가기
         </Link>
       </p>
@@ -294,9 +320,9 @@ function EventRow({ event, today, color, accent, initial }: { event: SaleEvent; 
 }
 
 const LEVEL_STYLE: Record<string, string> = {
-  높음: "border-emerald-500/40 text-emerald-600 dark:text-emerald-400",
-  보통: "border-amber-500/40 text-amber-600 dark:text-amber-400",
-  낮음: "border-rose-500/40 text-rose-600 dark:text-rose-400",
+  높음: "border-emerald-500/40 text-emerald-700 dark:text-emerald-400",
+  보통: "border-amber-500/40 text-amber-700 dark:text-amber-400",
+  낮음: "border-rose-500/40 text-rose-700 dark:text-rose-400",
 };
 
 function HistoryCard({ view }: { view: SeriesHistoryView }) {
