@@ -68,6 +68,6 @@ GitHub Actions (.github/workflows/crawl.yml, 매일 09·18시 KST)
 - [x] 월간 달력(여러 날 막대), 목록, 필터, 상세 시트, iCal 피드, 다크/라이트
 - [x] Firebase 연결, Google 로그인, 관리자 일정 관리
 - [x] 자동 수집(GitHub Actions) + 승인 대기 + 감시 사이트 + 사용자 사이트 요청 + 신고
-- [ ] 브랜드 구독 + 알림
+- [x] 브랜드 구독 + 알림 (캘린더 피드 + 웹 푸시/PWA: `src/lib/push-plan.ts` → `crawler/notify.ts`)
 - [ ] 규칙으로 못 잡는 공지는 AI 추출 (선택)
 - [ ] 배포 (Vercel 우선, 준비 완료 — 절차는 [DEPLOY.md](DEPLOY.md))

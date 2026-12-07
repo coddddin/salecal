@@ -52,6 +52,16 @@ jobs:
           NAVER_CLIENT_SECRET: ${{ secrets.NAVER_CLIENT_SECRET }}
         # 수동 실행(force 선택) 또는 코드가 바뀐 push 때는 전부 다시 추출
         run: pnpm crawl ${{ (inputs.force || github.event_name == 'push') && '--force' || '' }}
+      # 구독 브랜드 세일 시작·마감 푸시 (VAPID 키가 없으면 건너뜀). 코드 push로 돈 실행에서는 보내지 않는다
+      - name: 푸시 알림 보내기
+        if: github.event_name != 'push'
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          NEXT_PUBLIC_VAPID_PUBLIC_KEY: ${{ secrets.NEXT_PUBLIC_VAPID_PUBLIC_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
+          NEXT_PUBLIC_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL }}
+        run: pnpm notify
       # 예약 실행은 주 1회만 커밋(60일 비활성 시 예약 중지 방지), push·수동 실행은 결과 확인용으로 매번 커밋
       - name: 실행 기록 커밋
         if: always()

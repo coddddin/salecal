@@ -29,6 +29,7 @@ const subscribeNarrow = (cb: () => void) => {
 };
 const subscribeNone = () => () => {};
 const readBrandParam = () => new URLSearchParams(window.location.search).get("brand");
+const readEventParam = () => new URLSearchParams(window.location.search).get("event");
 const isNarrow = () => window.matchMedia(NARROW).matches;
 
 export function SaleCalendar({ events, today, isSample }: { events: SaleEvent[]; today: string; isSample: boolean }) {
@@ -43,7 +44,11 @@ export function SaleCalendar({ events, today, isSample }: { events: SaleEvent[];
   const narrow = useSyncExternalStore(subscribeNarrow, isNarrow, () => false);
   const [chosenView, setView] = useState<View | null>(null);
   const view: View = chosenView ?? (narrow ? "list" : "month");
-  const [sheet, setSheet] = useState<SheetState>(null);
+  // ?event=<id> (푸시 알림을 눌러 들어온 경우)면 그 일정 상세를 먼저 연다. 닫거나 다른 걸 고르면 그쪽이 우선
+  const urlEvent = useSyncExternalStore(subscribeNone, readEventParam, () => null);
+  const [picked, setSheet] = useState<SheetState | undefined>(undefined);
+  const linked = useMemo(() => (urlEvent ? events.find((e) => e.id === urlEvent) : undefined), [urlEvent, events]);
+  const sheet: SheetState = picked !== undefined ? picked : linked ? { kind: "event", event: linked } : null;
   const [filtersOpen, setFiltersOpen] = useState(false);
   // ?brand=<id> 로 들어오면 그 브랜드만 먼저 선택 ("/"를 정적으로 두려고 브라우저 주소에서 읽는다)
   const urlBrand = useSyncExternalStore(subscribeNone, readBrandParam, () => null);
