@@ -88,7 +88,7 @@ export function PushSection({ uid, hasBrands }: { uid: string; hasBrands: boolea
       </div>
 
       {state === "denied" && (
-        <p className="mt-2 text-xs text-rose-500">
+        <p className="mt-2 text-xs text-danger">
           이 브라우저에서 알림이 차단돼 있어요. 주소창의 자물쇠(사이트 설정) → 알림 → 허용으로 바꾼 뒤 다시 열어 주세요.
         </p>
       )}
@@ -101,7 +101,7 @@ export function PushSection({ uid, hasBrands }: { uid: string; hasBrands: boolea
           <b className="text-foreground">홈 화면에 추가</b> → 홈 화면의 세일캘린더 앱에서 다시 켜 주세요.
         </div>
       )}
-      {error && <p className="mt-2 text-xs text-rose-500">{error}</p>}
+      {error && <p className="mt-2 text-xs text-danger">{error}</p>}
 
       {installable && !standalone && (
         <Button size="sm" variant="ghost" className="mt-2 -ml-2 text-muted" onClick={() => void promptInstall()}>

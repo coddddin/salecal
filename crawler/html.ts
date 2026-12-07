@@ -57,7 +57,7 @@ const ARTICLE_SELECTORS = [
  * 기사 HTML에서 검색어가 나온 문장과 바로 다음 문장만 뽑는다.
  * (기사에는 작년 행사, 다른 회사 행사 날짜도 섞여 있어서 범위를 좁힘)
  */
-export function articleSnippets(html: string, query: string, maxChars = 2000): string {
+export function articleSnippets(html: string, query: string | string[], maxChars = 2000): string {
   let text = "";
   for (const sel of ARTICLE_SELECTORS) {
     const t = htmlToText(html, sel);
@@ -67,7 +67,8 @@ export function articleSnippets(html: string, query: string, maxChars = 2000): s
     }
   }
   if (!text) text = htmlToText(html);
-  const q = query.replace(/\s+/g, "").toLowerCase();
+  // 여러 검색어 중 하나라도 들어간 문장 (같은 행사의 다른 이름: "무진장 겨울 블프" / "무진장 블랙프라이데이")
+  const qs = (Array.isArray(query) ? query : [query]).map((x) => x.replace(/\s+/g, "").toLowerCase()).filter(Boolean);
   const sentences = text
     .replace(/\n+/g, " ")
     .split(/(?<=[.!?。]|다\.)\s+/)
@@ -75,7 +76,8 @@ export function articleSnippets(html: string, query: string, maxChars = 2000): s
     .filter(Boolean);
   const picked: string[] = [];
   sentences.forEach((s, i) => {
-    if (s.replace(/\s+/g, "").toLowerCase().includes(q)) {
+    const squashed = s.replace(/\s+/g, "").toLowerCase();
+    if (qs.some((q) => squashed.includes(q))) {
       picked.push(s);
       // 검색어 문장에 숫자가 없을 때만 다음 문장까지 (다른 행사 날짜가 섞이는 것 방지)
       if (!/\d/.test(s) && sentences[i + 1]) picked.push(sentences[i + 1]);

@@ -35,7 +35,7 @@ async function main() {
   const status = new Map(summary.sources.map((s) => [s.id, s.status]));
   const sources = (await store.allSources())
     .map((s) => ({
-      brand: s.brandId,
+      brand: s.kind === "community" ? `community:${s.site ?? ""}` : s.brandId,
       kind: s.follow ? "newsroom" : (s.kind ?? "page"),
       target: s.query ?? s.url,
       enabled: s.enabled,

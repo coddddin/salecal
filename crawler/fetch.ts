@@ -73,6 +73,24 @@ async function safeFetch(url: string, timeoutMs: number): Promise<Response> {
   throw new Error("리디렉션이 너무 많음");
 }
 
+/**
+ * 바이트를 글자로. 문자 집합은 Content-Type → XML 선언(encoding="…") → <meta charset> 순서로 찾고, 없으면 UTF-8.
+ * (뽐뿌 RSS·일부 언론사처럼 EUC-KR로 주는 곳이 있어 UTF-8로만 읽으면 한글이 깨진다)
+ */
+export function decodeBody(bytes: Uint8Array, contentType = ""): string {
+  const head = new TextDecoder("latin1").decode(bytes.subarray(0, 2048));
+  const charset =
+    contentType.match(/charset\s*=\s*["']?([\w-]+)/i)?.[1] ??
+    head.match(/<\?xml[^>]*encoding\s*=\s*["']([\w-]+)/i)?.[1] ??
+    head.match(/<meta[^>]+charset\s*=\s*["']?([\w-]+)/i)?.[1] ??
+    "utf-8";
+  try {
+    return new TextDecoder(charset.toLowerCase()).decode(bytes);
+  } catch {
+    return new TextDecoder().decode(bytes); // 모르는 문자 집합
+  }
+}
+
 /** 본문을 최대 MAX_BYTES까지만 읽는다 */
 async function readCapped(res: Response): Promise<string> {
   if (!res.body) return "";
@@ -86,7 +104,7 @@ async function readCapped(res: Response): Promise<string> {
     size += value.byteLength;
   }
   await reader.cancel().catch(() => {});
-  return new TextDecoder().decode(Buffer.concat(chunks).subarray(0, MAX_BYTES));
+  return decodeBody(Buffer.concat(chunks).subarray(0, MAX_BYTES), res.headers.get("content-type") ?? "");
 }
 
 /** 브라우저 실행 부분 (테스트에서 가짜로 바꾼다) */

@@ -1,11 +1,11 @@
 "use client";
 
 import { addDoc, collection, deleteDoc, doc, getDocs, getFirestore, updateDoc, writeBatch } from "firebase/firestore";
-import { ExternalLink, ListPlus, Newspaper, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
+import { ExternalLink, ListPlus, MessagesSquare, Newspaper, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useBrands } from "@/components/brands-context";
 import { Button } from "@/components/ui/button";
-import { DEFAULT_PATTERNS, DEFAULT_SOURCES, discoverQuery } from "@/data/sources";
+import { COMMUNITY_BRAND_ID, DEFAULT_PATTERNS, DEFAULT_SOURCES, discoverQuery } from "@/data/sources";
 import type { Pattern, Source } from "@/data/types";
 import { firebaseApp } from "@/lib/firebase";
 import { cn } from "@/lib/utils";
@@ -116,9 +116,16 @@ export function SourcesTab() {
                   checked={s.enabled}
                   onChange={(e) => run(e.target.checked ? "감시 켬" : "감시 끔", () => updateDoc(doc(db, "sources", s.id), { enabled: e.target.checked }))}
                 />
-                <b className="w-20 truncate">{byId[s.brandId]?.name ?? s.brandId}</b>
+                <b className="w-20 truncate">{s.kind === "community" ? "커뮤니티" : (byId[s.brandId]?.name ?? s.brandId)}</b>
               </label>
-              {s.kind === "news" ? (
+              {s.kind === "community" ? (
+                <a href={s.url} target="_blank" rel="noopener noreferrer" className="flex min-w-0 flex-1 items-center gap-1.5 text-xs hover:text-foreground">
+                  <MessagesSquare className="size-3.5 shrink-0 text-muted" />
+                  <span className="shrink-0">단서</span>
+                  <b className="shrink-0">{s.site}</b>
+                  <span className="truncate text-muted">{s.url}</span>
+                </a>
+              ) : s.kind === "news" ? (
                 <span className="flex min-w-0 flex-1 items-center gap-1.5 text-xs">
                   <Newspaper className="size-3.5 shrink-0 text-muted" />
                   뉴스 검색 <b>&ldquo;{s.query}&rdquo;</b>
@@ -141,7 +148,10 @@ export function SourcesTab() {
                 </a>
               )}
               {s.render && <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] text-muted">브라우저</span>}
-              {s.kind !== "news" && s.kind !== "discover" && s.official && <span className="rounded-full bg-live/15 px-2 py-0.5 text-[11px] font-semibold text-live">공식</span>}
+              {s.kind !== "news" && s.kind !== "discover" && s.kind !== "community" && s.official && (
+                <span className="rounded-full bg-live/15 px-2 py-0.5 text-[11px] font-semibold text-live">공식</span>
+              )}
+              {s.note && <span className="w-full text-xs text-muted">메모: {s.note}</span>}
               <span className={cn("w-full text-xs", s.lastError ? "text-danger" : "text-muted")}>
                 {s.lastError ? s.lastError : `확인 ${ago(s.lastCheckedAt)}${s.lastResult ? ` · ${s.lastResult}` : ""}`}
               </span>
@@ -184,10 +194,39 @@ function SourceForm({
   const [render, setRender] = useState(initial?.render ?? false);
   const [query, setQuery] = useState(initial?.query ?? "");
   const [eventName, setEventName] = useState(initial?.eventName ?? "");
+  const [site, setSite] = useState(initial?.site ?? "");
+  const [postPattern, setPostPattern] = useState(initial?.postPattern ?? "");
   const [error, setError] = useState("");
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (kind === "community") {
+      // 커뮤니티는 특정 브랜드가 아니라 글 제목에서 브랜드를 찾는다
+      try {
+        const u = new URL(url.trim());
+        if (!/^https?:$/.test(u.protocol)) throw new Error();
+      } catch {
+        return setError("http(s) 주소를 넣어 주세요.");
+      }
+      if (!site.trim()) return setError("사이트 이름을 넣어 주세요. (예: 뽐뿌)");
+      if (postPattern.trim()) {
+        try {
+          new RegExp(postPattern.trim());
+        } catch {
+          return setError("글 주소 모양(정규식)이 올바르지 않아요.");
+        }
+      }
+      return onSave({
+        brandId: COMMUNITY_BRAND_ID,
+        enabled: initial?.enabled ?? true,
+        kind,
+        url: url.trim(),
+        site: site.trim(),
+        official: false,
+        ...(postPattern.trim() ? { postPattern: postPattern.trim() } : {}),
+        ...(initial?.note ? { note: initial.note } : {}),
+      });
+    }
     if (!brandId) return setError("브랜드를 골라 주세요.");
     const base = { brandId, enabled: initial?.enabled ?? true };
     const needsQuery = kind !== "page" || follow;
@@ -216,7 +255,7 @@ function SourceForm({
     <form className="flex flex-col gap-3 rounded-xl border bg-surface p-4" onSubmit={submit}>
       <div className="flex items-center gap-2">
         <b className="mr-auto">{initial ? "수정" : "감시 대상 추가"}</b>
-        {(["page", "news", "rss", "discover"] as const).map((k) => (
+        {(["page", "news", "rss", "discover", "community"] as const).map((k) => (
           <button
             key={k}
             type="button"
@@ -224,19 +263,40 @@ function SourceForm({
             onClick={() => setKind(k)}
             className={cn("rounded-lg border px-3 py-1.5 text-xs", kind === k ? "border-accent bg-accent/10 font-semibold" : "text-muted")}
           >
-            {k === "page" ? "공지 페이지" : k === "news" ? "뉴스 검색" : k === "rss" ? "RSS (커뮤니티·블로그)" : "새 행사 찾기"}
+            {k === "page" ? "공지 페이지" : k === "news" ? "뉴스 검색" : k === "rss" ? "RSS (블로그·보도자료)" : k === "discover" ? "새 행사 찾기" : "커뮤니티 (단서)"}
           </button>
         ))}
       </div>
-      <select className={input} value={brandId} onChange={(e) => setBrandId(e.target.value)} aria-label="브랜드">
-        <option value="">브랜드 선택</option>
-        {brands.map((b) => (
-          <option key={b.id} value={b.id}>
-            {b.name}
-          </option>
-        ))}
-      </select>
-      {kind !== "news" && kind !== "discover" && (
+      {kind !== "community" && (
+        <select className={input} value={brandId} onChange={(e) => setBrandId(e.target.value)} aria-label="브랜드">
+          <option value="">브랜드 선택</option>
+          {brands.map((b) => (
+            <option key={b.id} value={b.id}>
+              {b.name}
+            </option>
+          ))}
+        </select>
+      )}
+      {kind === "community" && (
+        <>
+          <input className={input} value={url} onChange={(e) => setUrl(e.target.value)} placeholder="게시판 RSS 또는 목록 주소 https://" aria-label="주소" />
+          <div className="grid gap-2 sm:grid-cols-2">
+            <input className={input} value={site} onChange={(e) => setSite(e.target.value)} placeholder="사이트 이름 (예: 뽐뿌)" aria-label="사이트 이름" />
+            <input
+              className={input}
+              value={postPattern}
+              onChange={(e) => setPostPattern(e.target.value)}
+              placeholder="목록 페이지의 글 주소 모양 (선택, 정규식)"
+              aria-label="글 주소 모양"
+            />
+          </div>
+          <p className="text-xs text-muted">
+            글 제목·날짜·주소만 읽고 본문·작성자는 저장하지 않아요. 커뮤니티 글만으로는 확정하지 않고 승인 대기로 보내요. 글 속 공식몰 행사 링크에서 기간을 읽으면
+            공식 근거로 등록해요. robots.txt가 막거나 봇 확인 페이지가 나오면 수집하지 않아요.
+          </p>
+        </>
+      )}
+      {kind !== "news" && kind !== "discover" && kind !== "community" && (
         <input
           className={input}
           value={url}
@@ -257,7 +317,11 @@ function SourceForm({
           <input className={input} value={eventName} onChange={(e) => setEventName(e.target.value)} placeholder="달력에 보일 이름 (비우면 검색어)" aria-label="행사명" />
         </div>
       )}
-      {kind === "rss" && <p className="text-xs text-muted">피드 하나는 출처 1곳으로 세요. 다른 출처와 날짜가 맞으면 자동 등록돼요.</p>}
+      {kind === "rss" && (
+        <p className="text-xs text-muted">
+          피드 하나는 출처 1곳으로 세요. 다른 출처와 날짜가 맞으면 자동 등록돼요. 커뮤니티 게시판은 출처로 세지 않으니 &lsquo;커뮤니티 (단서)&rsquo;로 추가하세요.
+        </p>
+      )}
       {kind === "page" && (
         <>
           <label className="flex items-center gap-2 text-sm">
