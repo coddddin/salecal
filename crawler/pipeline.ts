@@ -79,6 +79,8 @@ export const LISTING_RUN_TIME_MS = 5 * 60_000;
 /** 목록 하나에서 바로 등록하는 새 행사 수 (나머지는 승인 대기) / 승인 대기로 올리는 수 */
 export const LISTING_MAX_CREATE_PER_SOURCE = 3;
 export const LISTING_MAX_CANDIDATES_PER_SOURCE = 10;
+/** 이 문구가 note에 있는 기획전 목록 감시는 자동 등록하지 않는다 (관리 화면에서 note를 지우면 자동 등록 시작) */
+export const LISTING_UNVERIFIED_NOTE = "첫 실행 확인 필요";
 /** 커뮤니티 단서만으로 승인 대기에 올리려면 필요한 서로 다른 글 수 (블로그·카페는 서로 다른 블로그·카페 수) */
 export const COMMUNITY_MIN_POSTS = 2;
 /** 커뮤니티 글 제목에서 뽑은 이름은 이런 말로 끝나야 행사로 본다 (상품 하나의 "특가"·"할인"은 제외) */
@@ -729,6 +731,9 @@ export async function runCrawl(store: Store, deps: Deps, opts: {
         d = { kind: "candidate", reason: "기획전 목록 · 공식 도메인이 아님" };
       } else if (!v.sure) {
         d = { kind: "candidate", reason: "기획전 목록 · 세일 행사 이름인지 확인 필요" };
+      } else if (src.note?.includes(LISTING_UNVERIFIED_NOTE)) {
+        // 주소·카드 추출을 아직 실제 실행으로 확인하지 않은 목록: 관리자가 결과를 보고 note를 지우기 전까지 승인 대기로만
+        d = { kind: "candidate", reason: "기획전 목록 · 첫 실행 확인 전 (자동 등록 보류)" };
       } else if (count.created >= LISTING_MAX_CREATE_PER_SOURCE) {
         d = { kind: "candidate", reason: `기획전 목록 · 한 번에 많이 발견됨 (자동 등록은 ${LISTING_MAX_CREATE_PER_SOURCE}개까지)` };
       } else {
