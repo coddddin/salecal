@@ -64,11 +64,58 @@ const ARTICLE_SELECTORS = [
 /** 본문 영역을 못 찾아 페이지 전체를 읽을 때 지우는 메뉴·머리말·꼬리말 (메뉴 글이 첫 문장에 붙어 엉뚱한 날짜가 섞이지 않게) */
 const PAGE_CHROME = "nav,header,footer,aside,form,[role=navigation],[role=banner],[role=contentinfo],.gnb,.lnb,.menu,#menu,#gnb,#header,#footer";
 
+/** 기사 본문 안의 사진 설명·기자 구독 버튼·저작권 문구 영역 (발췌에 섞이지 않게 지움) */
+const ARTICLE_NOISE =
+  'figcaption,[class*="caption"],[class*="copyright"],[class*="byline"],[class*="subscribe"],[class*="reporter"],[class*="photo_desc"],[class*="img_desc"]';
+
+/** 줄 안에서 지우는 꼬리말·화면 글자 (영역으로 못 지운 것) */
+const NOISE_PHRASES: RegExp[] = [
+  // "<저작권자(c) 연합뉴스, 무단 전재-재배포, AI 학습 및 활용 금지>", "ⓒ 한국경제 무단전재 및 재배포 금지"
+  /[<〈]?\s*(?:저작권자|copyright|ⓒ|©|\(c\))[^>〉\n]{0,100}?(?:금지|reserved)[^>〉\n]{0,20}?(?:[>〉]|$)/gi,
+  /무단\s*전재[^.\n]{0,40}?금지/g,
+  // "2026/12/04 10:47 송고", "2026년12월04일 10시47분 송고"
+  /\d{4}\/\d{1,2}\/\d{1,2}\s*\d{1,2}:\d{2}\s*송고/g,
+  /\d{4}\s*년\s*\d{1,2}\s*월\s*\d{1,2}\s*일\s*\d{1,2}\s*시\s*\d{1,2}\s*분\s*송고/g,
+  // 기자 구독 버튼·이전/다음·이미지 확대
+  /구독\s*구독중/g,
+  /(?:^|\s)이전\s+다음(?!\s*(?:달|주|해|날|회|번|날|시즌))/g,
+  /이미지\s*확대/g,
+  // 사진 설명의 출처: "[컬리 제공. 재판매 및 DB 금지]", "(사진=쿠팡)", "/사진제공=롯데백화점"
+  /[\[(（][^\[\]()（）\n]{0,30}?(?:제공|사진\s*=)[^\[\]()（）\n]{0,30}[\])）]/g,
+  /재판매\s*및\s*DB\s*금지/gi,
+];
+/**
+ * 사진 설명 줄: 출처 표시("사진제공=", "/사진=", "[○○ 제공]") 앞의 짧은 글이 사진 설명이다.
+ * 앞 글이 100자를 넘거나 기간처럼 보이는 말이 있으면 본문 문단으로 보고 출처 표시만 지운다
+ */
+const CAPTION_CREDIT = /[\[(（]?\s*(?:\/\s*)?사진\s*(?:제공)?\s*=\s*[^\s.,\])）]+[\])）]?|[\[(（][^\[\]()（）\n]{0,30}?제공[^\[\]()（）\n]{0,30}[\])）]/;
+function dropCaption(line: string): string {
+  const m = line.match(CAPTION_CREDIT);
+  if (!m || m.index === undefined) return line;
+  const before = line.slice(0, m.index);
+  const after = line.slice(m.index + m[0].length);
+  return before.length <= 100 && !PERIODISH.test(before) ? after : `${before} ${after}`;
+}
+
+/** 본문 텍스트에서 사진 설명·꼬리말·구독 버튼 글자를 뺀다 (발췌·진단 샘플에 섞이지 않게) */
+export function stripArticleNoise(text: string): string {
+  return text
+    .split("\n")
+    .map((l) => {
+      let t = dropCaption(l);
+      for (const re of NOISE_PHRASES) t = t.replace(re, " ");
+      return t.replace(/\s+/g, " ").trim();
+    })
+    .filter(Boolean)
+    .join("\n");
+}
+
 /**
  * 기간·종료일처럼 보이는 말 ("1일부터", "1~15일", "12.1~12.15", "15일까지", "7일간").
  * "…라고 8일 밝혔다" 같은 보도 날짜나 "2026.12.08 10:30" 같은 입력 시각은 해당하지 않는다
  */
-const PERIODISH = /\d{1,2}\s*일?\s*(?:\([월화수목금토일]\)\s*)?(?:~|∼|〜|–|-|부터|까지)|\d{1,2}\s*일\s*(?:간|동안)/;
+const PERIODISH =
+  /\d{1,2}\s*일?\s*(?:\([월화수목금토일]\)\s*)?(?:~|∼|〜|–|-|부터|까지)|(?:\d{1,2}\s*일|\d\s*주일?|이틀|사흘|나흘|닷새|엿새|일주일|열흘|보름)\s*(?:간|동안)|단\s*하루/;
 const hasDate = (s: string) => PERIODISH.test(s);
 /** 이름 문장에 날짜가 없을 때 뒤에서 더 보는 문장 수 ("…연다고 8일 밝혔다. 500개 브랜드가 참여한다. 행사는 15일까지.") */
 const FOLLOW_SENTENCES = 2;
@@ -87,10 +134,12 @@ export type SnippetQuery = string | string[];
 export function articleSnippets(html: string, query: SnippetQuery | SnippetQuery[], maxChars = 2000): string {
   let text = "";
   const $page = cheerio.load(html);
+  $page(ARTICLE_NOISE).remove();
+  const cleaned = $page.html();
   for (const sel of ARTICLE_SELECTORS) {
     // 없는 영역이면 건너뛴다 (htmlToText는 영역이 없으면 페이지 전체를 돌려줌: 메뉴·많이 본 뉴스가 섞이던 원인)
     if (!$page(sel).length) continue;
-    const t = htmlToText(html, sel);
+    const t = htmlToText(cleaned, sel);
     if (t.length > 200) {
       text = t;
       break;
@@ -107,7 +156,7 @@ export function articleSnippets(html: string, query: SnippetQuery | SnippetQuery
   const qs = list
     .map((q) => (typeof q === "string" ? [squash(q)] : q.map(squash)).filter(Boolean))
     .filter((q) => q.length);
-  const sentences = text
+  const sentences = stripArticleNoise(text)
     .replace(/\n+/g, " ")
     // 문장 끝 마침표에서 나눈다. "12. 1 ~ 12. 15"처럼 숫자 사이의 점은 나누지 않음
     .split(/(?<=[!?。])\s+|(?<=\.)(?<!\d\.)\s+|(?<=\d\.)\s+(?!\d)/)
