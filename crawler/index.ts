@@ -27,7 +27,13 @@ async function main() {
   const summary = await runCrawl(
     store,
     { fetcher: httpFetcher, news: combineNews(newsSources) },
-    { today, now: new Date().toISOString(), force: process.argv.includes("--force"), history: HISTORY },
+    {
+      today,
+      now: new Date().toISOString(),
+      force: process.argv.includes("--force"),
+      history: HISTORY,
+      log: (line) => console.log(`[수집] ${line}`),
+    },
   );
   await db.collection("meta").doc("lastRun").set(summary); // 관리자 화면 표시용
 
@@ -49,7 +55,10 @@ async function main() {
   writeFileSync("crawler/runs/last-run.json", JSON.stringify(report, null, 2) + "\n");
 }
 
-main().catch((e) => {
-  console.error(e);
-  process.exit(1);
-});
+main()
+  // 시간 초과로 버린 작업(멈춘 브라우저 등)이 남아 있어도 프로세스가 끝나도록
+  .then(() => process.exit(0))
+  .catch((e) => {
+    console.error(e);
+    process.exit(1);
+  });

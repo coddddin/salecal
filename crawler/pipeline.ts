@@ -46,6 +46,10 @@ export const FOLLOW_MAX_LINKS = 8;
  * 새 행사 찾기 2단계: 언론 2곳 이상이 이름을 보도했는데 날짜 합의가 없으면, 그 이름을 다룬 기사 본문을 더 열어 본다.
  * 이름 하나당 / 실행 전체 / 그중 브라우저로 여는 Google 뉴스 링크(실행 전체) 상한 (예의·Actions 시간)
  */
+/** 감시 대상 하나의 최대 시간. 넘으면 "시간 초과"로 기록하고 다음으로 넘어간다 */
+export const SOURCE_TIMEOUT_MS = 4 * 60_000;
+/** 감시 대상 확인 단계 전체의 시간. 넘으면 남은 대상은 다음 실행으로 미룬다 (Actions 제한 25분 안에서 판정·기록할 여유) */
+export const CRAWL_DEADLINE_MS = 15 * 60_000;
 export const DISCOVER_FOLLOW_PER_NAME = 6;
 export const DISCOVER_FOLLOW_PER_RUN = 40;
 export const DISCOVER_FOLLOW_RENDERED_PER_RUN = 12;
@@ -304,7 +308,19 @@ const near = (a: { start: string; end: string }, b: { start: string; end: string
   Math.abs(diffDays(a.start, b.start)) <= NEAR_RANGE_DAYS && Math.abs(diffDays(a.end, b.end)) <= NEAR_RANGE_DAYS;
 
 /** opts.history: 최근 5년 과거 일정 (예상 일정 규칙 학습용, 없으면 쓰지 않음) */
-export async function runCrawl(store: Store, deps: Deps, opts: { today: string; now: string; force?: boolean; history?: HistoryEntry[] }): Promise<RunSummary> {
+export async function runCrawl(store: Store, deps: Deps, opts: {
+    today: string;
+    now: string;
+    force?: boolean;
+    history?: HistoryEntry[];
+    /** 감시 대상 하나의 시간 제한 (기본 SOURCE_TIMEOUT_MS) */
+    sourceTimeoutMs?: number;
+    /** 감시 대상 확인 단계 전체 시간 (기본 CRAWL_DEADLINE_MS) */
+    deadlineMs?: number;
+    /** 진행 상황 출력 (Actions 로그에서 어디서 오래 걸렸는지 보려고) */
+    log?: (line: string) => void;
+  },
+): Promise<RunSummary> {
   const { today, now } = opts;
   const summary: RunSummary = { at: now, sources: [], created: [], confirmed: [], corrected: [], predicted: [], candidates: 0, hidden: [], siteRequests: [], discovered: [], suggestedPatterns: [] };
   const events: SaleEvent[] = await store.events();
@@ -323,16 +339,38 @@ export async function runCrawl(store: Store, deps: Deps, opts: { today: string; 
 
   // 1) 감시 대상 확인 (공지 페이지, 뉴스 검색, 새 행사 찾기, 커뮤니티)
   const activeSources = await store.sources();
+  const startedAt = Date.now();
+  const deadline = opts.deadlineMs ?? CRAWL_DEADLINE_MS;
+  const perSource = opts.sourceTimeoutMs ?? SOURCE_TIMEOUT_MS;
   for (const src of activeSources) {
-    const res =
+    // 실행 전체 시간이 다 되면 남은 감시 대상은 다음 실행으로 미룬다 (Actions 시간 제한에 걸려 기록도 못 남기지 않게)
+    if (Date.now() - startedAt > deadline) {
+      summary.sources.push({ id: src.id, status: "skipped-time" });
+      continue;
+    }
+    const t0 = Date.now();
+    const work =
       src.kind === "news" || src.kind === "rss"
-        ? await collectNews(src)
+        ? collectNews(src)
         : src.kind === "discover"
-          ? await collectDiscover(src)
+          ? collectDiscover(src)
           : src.kind === "community"
-            ? await collectCommunity(src)
-            : await checkPage(src);
-    summary.sources.push({ id: src.id, ...res });
+            ? collectCommunity(src)
+            : checkPage(src);
+    // 감시 대상 하나가 응답 없이 멈춰도 전체가 멈추지 않도록 시간 제한
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<"timeout">((resolve) => {
+      timer = setTimeout(() => resolve("timeout"), perSource);
+    });
+    const res = await Promise.race([work, timeout]).finally(() => clearTimeout(timer));
+    if (res === "timeout") {
+      work.catch(() => {}); // 늦게 끝나거나 실패해도 무시
+      await store.updateSource(src.id, { lastCheckedAt: now, lastError: `시간 초과 (${Math.round(perSource / 1000)}초 안에 끝나지 않음)` }).catch(() => {});
+      summary.sources.push({ id: src.id, status: "timeout" });
+    } else {
+      summary.sources.push({ id: src.id, ...res });
+    }
+    opts.log?.(`${res === "timeout" ? "시간 초과" : res.status} ${((Date.now() - t0) / 1000).toFixed(1)}초 · ${src.kind ?? "page"} ${src.brandId} ${src.query ?? src.url}`);
   }
   await decideNews();
   // 감시 중인 행사의 판정이 끝난 뒤에 (이미 등록된 일정은 중복으로 만들지 않도록)

@@ -129,7 +129,18 @@ const launchChromium: BrowserLauncher = async () => {
 
 export const MIN_RENDERED_TEXT = 200;
 
+/** 브라우저로 한 페이지 여는 데 쓰는 최대 시간 (페이지가 멈춰도 수집 전체가 멈추지 않게) */
+export const RENDER_TIMEOUT_MS = 90_000;
+
 export async function renderWithBrowser(url: string, launch: BrowserLauncher = launchChromium): Promise<string> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("브라우저 시간 초과")), RENDER_TIMEOUT_MS);
+  });
+  return Promise.race([renderOnce(url, launch), timeout]).finally(() => clearTimeout(timer));
+}
+
+async function renderOnce(url: string, launch: BrowserLauncher): Promise<string> {
   await assertPublicUrl(url);
   const host = new URL(url).host;
   const { page, close } = await launch();
