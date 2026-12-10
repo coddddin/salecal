@@ -35,18 +35,18 @@ export const PUBLISHER_FEEDS: PublisherFeed[] = [
   { name: "연합뉴스 경제", url: "https://www.yna.co.kr/rss/economy.xml", enabled: true, verified: true },
   { name: "연합뉴스 산업", url: "https://www.yna.co.kr/rss/industry.xml", enabled: true, verified: true },
   { name: "동아일보 경제", url: "https://rss.donga.com/economy.xml", enabled: true, verified: true },
-  { name: "한겨레 경제", url: "https://www.hani.co.kr/rss/economy/", enabled: true, verified: true },
+  { name: "한겨레 경제", url: "https://www.hani.co.kr/rss/economy/", enabled: false, verified: false }, // 2026-12-10 실행: 글 0개
   { name: "경향신문 경제", url: "https://www.khan.co.kr/rss/rssdata/economy_news.xml", enabled: true, verified: true },
   { name: "조선일보 경제", url: "https://www.chosun.com/arc/outboundfeeds/rss/category/economy/?outputType=xml", enabled: true, verified: true },
   { name: "한국경제 경제", url: "https://www.hankyung.com/feed/economy", enabled: true, verified: true },
   { name: "SBS 경제", url: "https://news.sbs.co.kr/news/SectionRssFeed.do?sectionId=02&plink=RSSREADER", enabled: true, verified: true },
   // ── 확인 필요 ──
-  { name: "한국경제 산업", url: "https://www.hankyung.com/feed/industry", enabled: true, verified: false },
-  { name: "매일경제 경제", url: "https://www.mk.co.kr/rss/30100041/", enabled: true, verified: false },
-  { name: "매일경제 기업", url: "https://www.mk.co.kr/rss/50100032/", enabled: true, verified: false },
-  { name: "뉴시스 경제", url: "https://www.newsis.com/RSS/economy.xml", enabled: true, verified: false },
-  { name: "전자신문 전체", url: "https://rss.etnews.com/Section901.xml", enabled: true, verified: false },
-  { name: "뉴스와이어 보도자료", url: "https://api.newswire.co.kr/rss/all", enabled: true, verified: false, release: true },
+  { name: "한국경제 산업", url: "https://www.hankyung.com/feed/industry", enabled: false, verified: false }, // 2026-12-10 실행: HTTP 404
+  { name: "매일경제 경제", url: "https://www.mk.co.kr/rss/30100041/", enabled: true, verified: true },
+  { name: "매일경제 기업", url: "https://www.mk.co.kr/rss/50100032/", enabled: true, verified: true },
+  { name: "뉴시스 경제", url: "https://www.newsis.com/RSS/economy.xml", enabled: true, verified: true },
+  { name: "전자신문 전체", url: "https://rss.etnews.com/Section901.xml", enabled: true, verified: true },
+  { name: "뉴스와이어 보도자료", url: "https://api.newswire.co.kr/rss/all", enabled: true, verified: true, release: true },
 ];
 
 /** 피드별 결과 (실행 기록용) */
