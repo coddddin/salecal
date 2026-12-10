@@ -363,3 +363,31 @@ export function nameSearchVariants(forms: string[]): string[] {
   }
   return [...out].filter((x) => squash(x).length >= 2);
 }
+
+/**
+ * 기사 본문에서 이 행사 문장을 찾을 검색어 (articleSnippets용). nameSearchVariants에 더해
+ * 브랜드 이름이 앞에 붙은 이름("롯데백화점 정기세일", "에이블리 블랙프라이데이")은 본문에서 떨어져 나오는 일이 많아
+ * ("롯데백화점은 오는 21일까지 정기세일을…") 브랜드 이름과 나머지가 한 문장에 모두 있으면 찾는다.
+ * 나머지만으로 찾지는 않는다 (흔한 말이면 다른 회사 문장이 섞임).
+ */
+export function nameMatchers(forms: string[], brandAliases: string[]): (string | string[])[] {
+  const variants = nameSearchVariants(forms);
+  const out: (string | string[])[] = [...variants];
+  const seen = new Set<string>();
+  const aliases = brandAliases.filter((a) => squash(a).length >= 2).sort((a, b) => b.length - a.length);
+  for (const v of variants) {
+    const sv = squash(v);
+    for (const a of aliases) {
+      const sa = squash(a);
+      if (!sv.startsWith(sa)) continue;
+      const rest = sv.slice(sa.length);
+      if (rest.length >= 2 && !seen.has(`${sa}|${rest}`)) {
+        seen.add(`${sa}|${rest}`);
+        // 같은 브랜드의 다른 이름으로도 (기사 제목은 "에이블리", 본문은 "에이블리코퍼레이션")
+        for (const b of aliases) out.push([squash(b), rest]);
+      }
+      break;
+    }
+  }
+  return out;
+}
