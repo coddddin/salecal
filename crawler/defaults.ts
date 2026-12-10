@@ -1,4 +1,4 @@
-import { COUPANG_NEWSROOM_URL, DEFAULT_PATTERNS, DEFAULT_SOURCES, MUSINSA_NEWSROOM_URL } from "../src/data/sources";
+import { COUPANG_NEWSROOM_URL, DEFAULT_PATTERNS, DEFAULT_SOURCES, LISTING_SOURCES_BLOCKED, MUSINSA_NEWSROOM_URL } from "../src/data/sources";
 import type { Pattern, Source } from "../src/data/types";
 import type { Store } from "./store";
 
@@ -12,6 +12,8 @@ export const OBSOLETE_SOURCE_KEYS = [
   "source:page|ohou|https://ohou.se", // 홈페이지 전체 감시는 잡음이 많음 → 뉴스 검색
   "source:page|kurly|https://www.kurly.com",
   "source:community|community|https://www.ppomppu.co.kr/rss.php?id=shopping", // 추정한 게시판 id가 틀림 (글 0개)
+  // 공식몰 기획전 목록 7곳: robots.txt·403·리디렉션 반복으로 전부 막힘 (2026-12-10)
+  ...LISTING_SOURCES_BLOCKED.map((s) => `source:listing|${s.brandId}|${s.url}`),
 ];
 
 /**

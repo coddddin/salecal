@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { BRANDS } from "../../src/data/brands";
-import { DEFAULT_SOURCES, LISTING_SOURCES } from "../../src/data/sources";
+import { DEFAULT_SOURCES, LISTING_SOURCES_BLOCKED } from "../../src/data/sources";
 import type { SaleEvent, Source } from "../../src/data/types";
-import { sourceKey } from "../defaults";
+import { OBSOLETE_SOURCE_KEYS, sourceKey } from "../defaults";
 import type { Fetcher } from "../fetch";
 import { judgeCard, parseListingCards, type ListingCard } from "../listing";
 import { LISTING_MAX_CREATE_PER_SOURCE, LISTING_MAX_PAGES_PER_RUN, runCrawl } from "../pipeline";
@@ -246,15 +246,15 @@ test("기획전 목록: 실행당 여는 목록 페이지 수 상한", async () 
   assert.equal(s.sources.filter((x) => x.status === "skipped-budget").length, 2);
 });
 
-test("기본 감시 대상: 7개 몰의 기획전 목록, 공식·켜짐, 확인 메모", () => {
+test("막힌 기획전 목록 7곳: 기본 감시에서 빠지고 기존 항목은 지움 목록에", () => {
   const ids = new Set(BRANDS.map((b) => b.id));
-  assert.deepEqual(LISTING_SOURCES.map((s) => s.brandId).sort(), ["11st", "coupang", "gmarket", "lotteon", "musinsa", "oliveyoung", "ssg"]);
-  for (const s of LISTING_SOURCES) {
+  assert.deepEqual(LISTING_SOURCES_BLOCKED.map((s) => s.brandId).sort(), ["11st", "coupang", "gmarket", "lotteon", "musinsa", "oliveyoung", "ssg"]);
+  for (const s of LISTING_SOURCES_BLOCKED) {
     assert.ok(ids.has(s.brandId), s.brandId);
     assert.equal(s.kind, "listing");
     assert.ok(s.official && s.enabled);
     assert.match(s.note ?? "", /첫 실행 확인 필요/);
-    assert.ok(DEFAULT_SOURCES.includes(s));
-    assert.equal(sourceKey(s), `source:listing|${s.brandId}|${s.url}`);
+    assert.ok(!DEFAULT_SOURCES.includes(s));
+    assert.ok(OBSOLETE_SOURCE_KEYS.includes(sourceKey(s)));
   }
 });

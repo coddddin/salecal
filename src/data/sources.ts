@@ -120,7 +120,12 @@ const listing = (brandId: string, url: string, extra: Partial<NewSource> = {}): 
   ...extra,
 });
 
-export const LISTING_SOURCES: NewSource[] = [
+/**
+ * 2026-12-10 첫 실행에서 7곳 모두 막힘 → 기본 감시에서 뺐다 (우회하지 않음).
+ * 11번가·SSG·무신사: robots.txt가 막음 / G마켓·쿠팡·올리브영: HTTP 403 / 롯데ON: 리디렉션 반복.
+ * 기능(kind "listing")은 남겨 두고, 수집을 허용하는 몰은 관리 화면에서 직접 추가한다
+ */
+export const LISTING_SOURCES_BLOCKED: NewSource[] = [
   listing("gmarket", "https://www.gmarket.co.kr/n/event"),
   listing("11st", "https://www.11st.co.kr/browsing/Event.tmall"),
   listing("ssg", "https://www.ssg.com/event/eventMain.ssg"),
@@ -139,7 +144,7 @@ export const LISTING_SOURCES: NewSource[] = [
  * - 뉴스 검색: 대표 정기 세일 이름
  * - 새 행사 찾기: 국내 브랜드마다 "<브랜드> 할인 행사" 검색 1번 (처음 보는 행사 이름 발견용)
  * - 커뮤니티 단서: 핫딜 게시판 (COMMUNITY_SOURCES, 혼자서는 확정하지 않음)
- * - 공식몰 기획전·이벤트 목록: 뉴스에 잘 안 나오는 몰 자체 행사 찾기 (LISTING_SOURCES)
+ * - 공식몰 기획전·이벤트 목록: 뉴스에 잘 안 나오는 몰 자체 행사 찾기 (LISTING_SOURCES_BLOCKED: 첫 실행에서 전부 막혀 기본 감시에서 뺌)
  * - 쿠팡 홈페이지는 봇 차단(403)이라 넣지 않음
  */
 export const DEFAULT_SOURCES: NewSource[] = [
@@ -171,7 +176,6 @@ export const DEFAULT_SOURCES: NewSource[] = [
   news("playstation", "https://store.playstation.com", "데이즈 오브 플레이"),
   ...DISCOVER_BRANDS.map(discover),
   ...COMMUNITY_SOURCES,
-  ...LISTING_SOURCES,
 ];
 
 const p = (
