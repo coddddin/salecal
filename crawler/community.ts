@@ -190,6 +190,12 @@ export function officialDomainsOf(brandId: string): string[] {
   return [...new Set([home, ...(EXTRA_OFFICIAL_DOMAINS[brandId] ?? [])].filter(Boolean))];
 }
 
+/** 주소가 이 브랜드의 공식 도메인(하위 도메인 포함)인지 */
+export function isOfficialHostOf(url: string, brandId: string): boolean {
+  const h = hostOf(url);
+  return Boolean(h) && officialDomainsOf(brandId).some((d) => underDomain(h, d));
+}
+
 /** 행사·기획전 페이지로 보이는 주소 (상품 상세 등은 일정이 없어 열지 않는다) */
 const EVENTISH = /(event|promotion|promo|plan|exhibit|campaign|special|sale|deal|festa|benefit|bigsmile|이벤트|기획전)/i;
 

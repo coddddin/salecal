@@ -68,8 +68,10 @@ export interface Source {
    * discover = 새 행사 찾기 (브랜드 이름으로 뉴스를 검색해 아직 모르는 행사 이름을 찾는다. eventName 없음)
    * community = 커뮤니티 게시판 (핫딜 등). 조기 경보용 단서로만 쓰고 혼자서는 확정하지 않는다.
    *   brandId는 COMMUNITY_BRAND_ID("community"): 글 제목에서 브랜드를 찾는다
+   * listing = 공식몰 기획전·이벤트 목록. 카드(제목·기간·링크)에서 아직 모르는 행사 이름을 찾는다.
+   *   공식 도메인 + 세일 이름 + 기간 명시면 basis "page"로 등록, 애매하면 승인 대기
    */
-  kind?: "page" | "news" | "rss" | "discover" | "community";
+  kind?: "page" | "news" | "rss" | "discover" | "community" | "listing";
   /** community: 사이트 표시 이름 (예: "뽐뿌"). 승인 대기 사유 "커뮤니티 단서 · 뽐뿌 2건"에 쓴다 */
   site?: string;
   /** community: RSS가 아닌 목록 페이지에서 글 링크로 볼 주소 모양 (정규식 문자열, 예: "/service/board/jirum/\\d+") */
@@ -91,6 +93,8 @@ export interface Source {
   render?: boolean;
   /** 본문 중 감시할 영역 (CSS 선택자, 선택) */
   selector?: string;
+  /** listing: 행사 카드 하나의 CSS 선택자 (선택, 없으면 일반 규칙으로 카드를 찾는다) */
+  cardSelector?: string;
   /** 브랜드 공식 채널이면 true → 자동 등록 허용 */
   official: boolean;
   enabled: boolean;

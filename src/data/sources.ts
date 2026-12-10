@@ -103,6 +103,35 @@ export const COMMUNITY_SOURCES: NewSource[] = [
   }),
 ];
 
+/** 기획전 목록 주소는 샌드박스에서 열어 보지 못해 추정. 첫 수집 실행의 결과(수집 진단 탭)로 확인한다 */
+const LISTING_NOTE = "첫 실행 확인 필요 (주소 추정, 샌드박스에서 열어 보지 못함)";
+
+/**
+ * 공식몰 기획전·이벤트 목록 (kind "listing"): 카드의 제목·기간에서 뉴스에 잘 안 나오는 새 행사(예: G마켓 월첫세일)를 찾는다.
+ * robots.txt가 막거나 403·봇 확인·로그인이 나오면 우회하지 않고 "막힘"으로 기록한다.
+ */
+const listing = (brandId: string, url: string, extra: Partial<NewSource> = {}): NewSource => ({
+  brandId,
+  kind: "listing",
+  url,
+  official: true,
+  enabled: true,
+  note: LISTING_NOTE,
+  ...extra,
+});
+
+export const LISTING_SOURCES: NewSource[] = [
+  listing("gmarket", "https://www.gmarket.co.kr/n/event"),
+  listing("11st", "https://www.11st.co.kr/browsing/Event.tmall"),
+  listing("ssg", "https://www.ssg.com/event/eventMain.ssg"),
+  listing("lotteon", "https://www.lotteon.com/p/display/main/event"),
+  // 쿠팡 홈페이지는 데이터센터 IP에 403이었다 (막히면 우회하지 않고 막힘으로 남김)
+  listing("coupang", "https://www.coupang.com/np/campaigns", { note: `${LISTING_NOTE} · 홈페이지는 403이었음` }),
+  listing("oliveyoung", "https://www.oliveyoung.co.kr/store/main/getEventList.do"),
+  // 무신사는 화면을 자바스크립트로 그려 브라우저로 연다
+  listing("musinsa", "https://www.musinsa.com/campaign", { render: true }),
+];
+
 /**
  * 기본 감시 목록.
  * - Steam: 공식 일정 페이지
@@ -110,6 +139,7 @@ export const COMMUNITY_SOURCES: NewSource[] = [
  * - 뉴스 검색: 대표 정기 세일 이름
  * - 새 행사 찾기: 국내 브랜드마다 "<브랜드> 할인 행사" 검색 1번 (처음 보는 행사 이름 발견용)
  * - 커뮤니티 단서: 핫딜 게시판 (COMMUNITY_SOURCES, 혼자서는 확정하지 않음)
+ * - 공식몰 기획전·이벤트 목록: 뉴스에 잘 안 나오는 몰 자체 행사 찾기 (LISTING_SOURCES)
  * - 쿠팡 홈페이지는 봇 차단(403)이라 넣지 않음
  */
 export const DEFAULT_SOURCES: NewSource[] = [
@@ -141,6 +171,7 @@ export const DEFAULT_SOURCES: NewSource[] = [
   news("playstation", "https://store.playstation.com", "데이즈 오브 플레이"),
   ...DISCOVER_BRANDS.map(discover),
   ...COMMUNITY_SOURCES,
+  ...LISTING_SOURCES,
 ];
 
 const p = (

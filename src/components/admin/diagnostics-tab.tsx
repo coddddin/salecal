@@ -28,6 +28,7 @@ function kindLabel(s: Source) {
   if (s.kind === "rss") return "RSS";
   if (s.kind === "discover") return "새 행사 찾기";
   if (s.kind === "community") return "커뮤니티 단서";
+  if (s.kind === "listing") return "기획전 목록";
   return s.follow ? "뉴스룸" : "공지";
 }
 

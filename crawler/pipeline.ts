@@ -21,10 +21,12 @@ import {
   isChallengePage,
   isCommunity,
   isOfficialEventLink,
+  isOfficialHostOf,
   parseCommunityBoard,
   postOutboundLinks,
 } from "./community";
 import type { Fetcher } from "./fetch";
+import { judgeCard, parseListingCards, type ListingCard } from "./listing";
 import { articleSnippets, countLinks, findEventLinks, findLinksByText, htmlToText, publishedDate } from "./html";
 import { articleOpenMode, describeStats, isAggregator, isUgcItem, parseFeed, type NewsItem, type NewsSearch } from "./news";
 import type { HistoryEntry } from "../src/data/history/types";
@@ -68,6 +70,15 @@ export const COMMUNITY_MAX_OFFICIAL_PER_RUN = 8;
  * 카페 글은 로그인이 필요한 곳이 많아 열지 않는다 (우회하지 않음)
  */
 export const UGC_MAX_POSTS_OPENED_PER_RUN = 6;
+/**
+ * 기획전·이벤트 목록(kind "listing"): 실행 전체에서 여는 목록 페이지 수 / 목록 감시에 쓰는 시간 상한.
+ * 카드마다 페이지를 열지 않고 목록에 적힌 기간만 읽는다 (감시 대상 하나는 SOURCE_TIMEOUT_MS 안에서)
+ */
+export const LISTING_MAX_PAGES_PER_RUN = 12;
+export const LISTING_RUN_TIME_MS = 5 * 60_000;
+/** 목록 하나에서 바로 등록하는 새 행사 수 (나머지는 승인 대기) / 승인 대기로 올리는 수 */
+export const LISTING_MAX_CREATE_PER_SOURCE = 3;
+export const LISTING_MAX_CANDIDATES_PER_SOURCE = 10;
 /** 커뮤니티 단서만으로 승인 대기에 올리려면 필요한 서로 다른 글 수 (블로그·카페는 서로 다른 블로그·카페 수) */
 export const COMMUNITY_MIN_POSTS = 2;
 /** 커뮤니티 글 제목에서 뽑은 이름은 이런 말로 끝나야 행사로 본다 (상품 하나의 "특가"·"할인"은 제외) */
@@ -350,7 +361,7 @@ export async function runCrawl(store: Store, deps: Deps, opts: {
   /** viaSearch: 뉴스·새 행사 찾기 검색 결과의 블로그·카페 글 (그 감시 대상의 진단은 뉴스 쪽에서 쓴다) */
   const communityEvidence: { src: Source; stats: string; signals: CommunitySignal[]; viaSearch?: boolean }[] = [];
   /** 이번 실행에서 쓴 요청 수 (실행 전체 상한용) */
-  const budget = { discoverFollow: 0, discoverRendered: 0, discoverSearch: 0, communityOfficial: 0, ugcPosts: 0 };
+  const budget = { discoverFollow: 0, discoverRendered: 0, discoverSearch: 0, communityOfficial: 0, ugcPosts: 0, listingPages: 0, listingMs: 0 };
   /** 블로그 글에서 꺼낸 링크 (같은 글을 다시 열지 않도록) */
   const ugcLinks = new Map<string, string[]>();
   const officialSeen = new Set<string>();
@@ -375,7 +386,9 @@ export async function runCrawl(store: Store, deps: Deps, opts: {
           ? collectDiscover(src)
           : src.kind === "community"
             ? collectCommunity(src)
-            : checkPage(src);
+            : src.kind === "listing"
+              ? checkListing(src)
+              : checkPage(src);
     // 감시 대상 하나가 응답 없이 멈춰도 전체가 멈추지 않도록 시간 제한
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<"timeout">((resolve) => {
@@ -605,6 +618,147 @@ export async function runCrawl(store: Store, deps: Deps, opts: {
     } catch (err) {
       return fail(src, err);
     }
+  }
+
+  /**
+   * 공식몰 기획전·이벤트 목록에서 처음 보는 행사 찾기 (kind "listing").
+   * - robots.txt가 막으면 읽지 않는다. 403·봇 확인·로그인 페이지는 우회하지 않고 "막힘"으로 남긴다
+   * - 카드(제목·기간 문구·링크)만 보고, 쿠폰·응모·출석 등 비세일 카드, 상시 기획전, 60일 넘는 기간, 끝난 행사는 거른다
+   * - 알려진 행사 이름(과거 기록·패턴·감시 중인 이름·일정 제목)과 같은 카드는 다루지 않는다 (새 이름만)
+   * - 공식 도메인 목록 + 세일 이름 모양 + 가까운 기존 일정 없음 → basis "page"로 등록(공식 페이지 규칙과 같음)하고
+   *   그 이름을 감시하는 뉴스 검색을 추가한다. 목록 하나에서 LISTING_MAX_CREATE_PER_SOURCE개까지
+   * - 그 밖(공식 도메인 아님, 이름이 애매함, 가까운 일정과 겹침, 등록 상한 초과)은 승인 대기
+   * 저장하는 것은 행사 이름·기간·카드 링크뿐 (요약도 "카드 제목 · 기간 문구")
+   */
+  async function checkListing(src: Source): Promise<{ status: string; found?: number }> {
+    const blocked = async (why: string) => {
+      await store.updateSource(src.id, { lastCheckedAt: now, lastError: `막힘: ${why}` });
+      return { status: "blocked" };
+    };
+    if (budget.listingPages >= LISTING_MAX_PAGES_PER_RUN || budget.listingMs >= LISTING_RUN_TIME_MS) {
+      return { status: "skipped-budget" };
+    }
+    const t0 = Date.now();
+    try {
+      if (!(await deps.fetcher.allowed(src.url))) {
+        await store.updateSource(src.id, { lastCheckedAt: now, lastError: "robots.txt가 수집을 막음 (읽지 않음)" });
+        return { status: "robots-blocked" };
+      }
+      budget.listingPages++;
+      let html: string;
+      try {
+        html = await deps.fetcher.get(src.url, { render: src.render });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (/^HTTP (?:401|403|429)\b/.test(msg)) return blocked(`${msg} (봇 차단 가능성, 우회하지 않음)`);
+        if (/차단 가능성/.test(msg)) return blocked(msg);
+        throw err;
+      }
+      if (isChallengePage(html)) return blocked("봇 확인 페이지 (Cloudflare 등, 우회하지 않음)");
+      const cards = parseListingCards(html, src.url, { selector: src.selector, cardSelector: src.cardSelector });
+      if (!cards.length) {
+        if (/<input[^>]+type=["']?password/i.test(html)) return blocked("로그인 페이지로 보임 (우회하지 않음)");
+        const hint = src.render ? "" : " · 자바스크립트 목록이면 '브라우저로 열기'를 켜세요";
+        await store.updateSource(src.id, {
+          lastCheckedAt: now,
+          lastError: `카드 0개 (목록 모양을 못 찾음: 카드 선택자 지정 필요${hint})`,
+          lastResult: "카드 0개",
+        });
+        return { status: "empty", found: 0 };
+      }
+      const hash = sha(cards.map((c) => `${c.title}|${c.period}|${c.link}`).join("\n"));
+      if (!opts.force && hash === src.lastHash) {
+        await store.updateSource(src.id, { lastCheckedAt: now, lastError: "" });
+        return { status: "unchanged" };
+      }
+      const r = await judgeListing(src, cards);
+      await store.updateSource(src.id, { lastCheckedAt: now, lastChangedAt: now, lastHash: hash, lastError: "", lastResult: r.text });
+      return { status: "changed", found: r.fresh };
+    } catch (err) {
+      return fail(src, err);
+    } finally {
+      budget.listingMs += Date.now() - t0;
+    }
+  }
+
+  /** 기획전 목록 카드 판정·반영. 결과 요약 문자열을 돌려준다 */
+  async function judgeListing(src: Source, cards: ListingCard[]): Promise<{ fresh: number; text: string }> {
+    const brandId = src.brandId;
+    const aliases = aliasesOf(brandId);
+    const known = knownNamesOf(brandId);
+    const official = src.official && isOfficialHostOf(src.url, brandId);
+    const count = { nonSale: 0, always: 0, noPeriod: 0, tooLong: 0, ended: 0, known: 0, created: 0, pending: 0, existing: 0, overflow: 0 };
+    const seen = new Set<string>();
+    let fresh = 0;
+    for (const card of cards) {
+      const v = judgeCard(card, today, { aliases, known });
+      if (v.kind === "non-sale") count.nonSale++;
+      else if (v.kind === "always") count.always++;
+      else if (v.kind === "no-period") count.noPeriod++;
+      else if (v.kind === "too-long") count.tooLong++;
+      else if (v.kind === "ended") count.ended++;
+      else if (v.kind === "known") count.known++;
+      if (v.kind !== "new") continue;
+      const key = `${nameKey(v.name)}|${v.start}|${v.end}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      fresh++;
+      const x: Extracted = {
+        title: v.name,
+        start: v.start,
+        end: v.end,
+        snippet: `[기획전 목록] ${card.title}${card.period ? ` · ${card.period}` : ""}`.slice(0, 200),
+        hasKeyword: v.sure,
+      };
+      const same = (title: string) => nameKey(title) === nameKey(v.name) || sameAsKnown(v.name, title, aliases);
+      // 신고·취소 등으로 숨긴 같은 행사는 되살리지 않는다
+      if (events.some((e) => e.hidden && e.brandId === brandId && same(e.title) && near(e, x))) {
+        count.known++;
+        continue;
+      }
+      const related = events.find(
+        (e) => !e.hidden && e.brandId === brandId && ((e.start <= x.end && e.end >= x.start) || Math.abs(diffDays(e.start, x.start)) <= 7),
+      );
+      let d: Decision;
+      if (related && same(related.title)) {
+        count.existing++;
+        continue;
+      } else if (related) {
+        d = { kind: "candidate", reason: `기획전 목록 · 새 이름 · 기존 '${related.title}'과 기간이 가까움` };
+      } else if (!official) {
+        d = { kind: "candidate", reason: "기획전 목록 · 공식 도메인이 아님" };
+      } else if (!v.sure) {
+        d = { kind: "candidate", reason: "기획전 목록 · 세일 행사 이름인지 확인 필요" };
+      } else if (count.created >= LISTING_MAX_CREATE_PER_SOURCE) {
+        d = { kind: "candidate", reason: `기획전 목록 · 한 번에 많이 발견됨 (자동 등록은 ${LISTING_MAX_CREATE_PER_SOURCE}개까지)` };
+      } else {
+        d = classify(x, { brandId, official: true, today, existing: [] });
+      }
+      if (d.kind === "candidate" && count.pending >= LISTING_MAX_CANDIDATES_PER_SOURCE) {
+        count.overflow++;
+        continue;
+      }
+      const kind = await apply(x, d, src, card.link, "page");
+      if (kind === "create") {
+        count.created++;
+        summary.discovered.push({ brandId, name: v.name, start: x.start, end: x.end });
+        await addTrackingSource(brandId, v.name, aliases, BRAND_BY_ID[brandId]?.url ?? src.url);
+      } else if (kind === "candidate") count.pending++;
+    }
+    const drop = [
+      count.nonSale && `비세일 ${count.nonSale}`,
+      count.always && `상시 ${count.always}`,
+      count.noPeriod && `기간 없음 ${count.noPeriod}`,
+      count.tooLong && `60일 초과 ${count.tooLong}`,
+      count.ended && `끝남 ${count.ended}`,
+      count.known && `아는 행사 ${count.known}`,
+    ].filter(Boolean);
+    const text =
+      `카드 ${cards.length}개${drop.length ? ` (${drop.join(" · ")})` : ""} → 새 이름 ${fresh}개 → 등록 ${count.created} · 대기 ${count.pending}` +
+      (count.existing ? ` · 기존 일정 ${count.existing}` : "") +
+      (count.overflow ? ` · 대기 상한 초과 ${count.overflow}` : "") +
+      (official ? "" : " · 공식 도메인 아님");
+    return { fresh, text };
   }
 
   /**

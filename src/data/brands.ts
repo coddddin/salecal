@@ -24,6 +24,7 @@ export const BRANDS: Brand[] = [
   { id: "ohou", name: "오늘의집", category: "living", url: "https://ohou.se", aliases: ["오늘의집"] },
   { id: "kurly", name: "컬리", category: "food", url: "https://www.kurly.com", aliases: ["컬리", "마켓컬리"] },
   { id: "ssg", name: "SSG", category: "marketplace", url: "https://www.ssg.com", aliases: ["SSG닷컴", "SSG", "쓱닷컴"] },
+  { id: "lotteon", name: "롯데ON", category: "marketplace", url: "https://www.lotteon.com", aliases: ["롯데온", "롯데ON", "LOTTEON"] },
   { id: "lotteshopping", name: "롯데백화점", category: "fashion", url: "https://www.lotteshopping.com", aliases: ["롯데백화점"] },
   { id: "hyundaidept", name: "현대백화점", category: "fashion", url: "https://www.ehyundai.com", aliases: ["현대백화점"] },
   { id: "ably", name: "에이블리", category: "fashion", url: "https://a-bly.com", aliases: ["에이블리"] },

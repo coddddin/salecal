@@ -135,6 +135,11 @@ export function SourcesTab() {
                   <Sparkles className="size-3.5 shrink-0 text-muted" />
                   새 행사 찾기 <b>&ldquo;{s.query}&rdquo;</b>
                 </span>
+              ) : s.kind === "listing" ? (
+                <a href={s.url} target="_blank" rel="noopener noreferrer" className="flex min-w-0 flex-1 items-center gap-1.5 text-xs hover:text-foreground">
+                  <span className="shrink-0">기획전 목록</span>
+                  <span className="truncate text-muted">{s.url}</span>
+                </a>
               ) : s.kind === "rss" || s.follow ? (
                 <a href={s.url} target="_blank" rel="noopener noreferrer" className="flex min-w-0 flex-1 items-center gap-1.5 text-xs hover:text-foreground">
                   <span className="shrink-0">{s.kind === "rss" ? "RSS" : "뉴스룸"}</span>
@@ -196,6 +201,7 @@ function SourceForm({
   const [eventName, setEventName] = useState(initial?.eventName ?? "");
   const [site, setSite] = useState(initial?.site ?? "");
   const [postPattern, setPostPattern] = useState(initial?.postPattern ?? "");
+  const [cardSelector, setCardSelector] = useState(initial?.cardSelector ?? "");
   const [error, setError] = useState("");
 
   const submit = (e: React.FormEvent) => {
@@ -248,6 +254,18 @@ function SourceForm({
       return setError("http(s) 주소를 넣어 주세요.");
     }
     if (kind === "rss") return onSave({ ...base, kind, url: url.trim(), ...words, official: false });
+    if (kind === "listing") {
+      return onSave({
+        ...base,
+        kind,
+        url: url.trim(),
+        official,
+        render,
+        ...(selector.trim() ? { selector: selector.trim() } : {}),
+        ...(cardSelector.trim() ? { cardSelector: cardSelector.trim() } : {}),
+        ...(initial?.note ? { note: initial.note } : {}),
+      });
+    }
     onSave({ ...base, kind, url: url.trim(), official, render, ...(follow ? { follow, ...words } : {}), ...(selector.trim() ? { selector: selector.trim() } : {}) });
   };
 
@@ -255,7 +273,7 @@ function SourceForm({
     <form className="flex flex-col gap-3 rounded-xl border bg-surface p-4" onSubmit={submit}>
       <div className="flex items-center gap-2">
         <b className="mr-auto">{initial ? "수정" : "감시 대상 추가"}</b>
-        {(["page", "news", "rss", "discover", "community"] as const).map((k) => (
+        {(["page", "listing", "news", "rss", "discover", "community"] as const).map((k) => (
           <button
             key={k}
             type="button"
@@ -263,7 +281,7 @@ function SourceForm({
             onClick={() => setKind(k)}
             className={cn("rounded-lg border px-3 py-1.5 text-xs", kind === k ? "border-accent bg-accent/10 font-semibold" : "text-muted")}
           >
-            {k === "page" ? "공지 페이지" : k === "news" ? "뉴스 검색" : k === "rss" ? "RSS (블로그·보도자료)" : k === "discover" ? "새 행사 찾기" : "커뮤니티 (단서)"}
+            {k === "page" ? "공지 페이지" : k === "listing" ? "기획전 목록" : k === "news" ? "뉴스 검색" : k === "rss" ? "RSS (블로그·보도자료)" : k === "discover" ? "새 행사 찾기" : "커뮤니티 (단서)"}
           </button>
         ))}
       </div>
@@ -301,7 +319,7 @@ function SourceForm({
           className={input}
           value={url}
           onChange={(e) => setUrl(e.target.value)}
-          placeholder={kind === "rss" ? "RSS 피드 주소 https://" : "이벤트·공지·뉴스룸 목록 페이지 https://"}
+          placeholder={kind === "rss" ? "RSS 피드 주소 https://" : kind === "listing" ? "공식몰 기획전·이벤트 목록 https://" : "이벤트·공지·뉴스룸 목록 페이지 https://"}
           aria-label="주소"
         />
       )}
@@ -329,6 +347,32 @@ function SourceForm({
             목록에서 검색어가 들어간 글을 열어 보기 (뉴스룸·보도자료 목록용)
           </label>
           <input className={input} value={selector} onChange={(e) => setSelector(e.target.value)} placeholder="감시할 영역 CSS 선택자 (선택, 예: .event-list)" aria-label="CSS 선택자" />
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" className="size-4 accent-[var(--accent)]" checked={official} onChange={(e) => setOfficial(e.target.checked)} />
+            공식 출처 (찾은 세일을 바로 등록)
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" className="size-4 accent-[var(--accent)]" checked={render} onChange={(e) => setRender(e.target.checked)} />
+            브라우저로 열기 (자바스크립트로 그리는 페이지, 수집이 느려짐)
+          </label>
+        </>
+      )}
+      {kind === "listing" && (
+        <>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <input className={input} value={selector} onChange={(e) => setSelector(e.target.value)} placeholder="목록 영역 CSS 선택자 (선택)" aria-label="목록 영역 선택자" />
+            <input
+              className={input}
+              value={cardSelector}
+              onChange={(e) => setCardSelector(e.target.value)}
+              placeholder="카드 하나 CSS 선택자 (선택, 예: .event-list > li)"
+              aria-label="카드 선택자"
+            />
+          </div>
+          <p className="text-xs text-muted">
+            카드의 제목·기간·링크만 읽어 처음 보는 행사 이름을 찾아요. 쿠폰·응모·출석 이벤트, 상시 기획전, 60일 넘는 기간은 건너뛰어요. 공식 도메인이고 세일 이름이 뚜렷하면
+            바로 등록하고, 애매하면 승인 대기로 보내요. robots.txt가 막거나 봇 확인·로그인이 나오면 수집하지 않아요.
+          </p>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" className="size-4 accent-[var(--accent)]" checked={official} onChange={(e) => setOfficial(e.target.checked)} />
             공식 출처 (찾은 세일을 바로 등록)
