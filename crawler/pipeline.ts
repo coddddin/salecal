@@ -4,13 +4,14 @@ import type { Pattern, SaleEvent, Source } from "../src/data/types";
 import { addDays, diffDays } from "../src/lib/dates";
 import { classify, type Decision } from "./classify";
 import { extractDiscount } from "./discount";
-import { extractEvents, PAST_REF, type Extracted } from "./extract";
+import { diagnoseNoRange, extractEndOnly, extractEvents, PAST_REF, shortSample, type EndOnly, type Extracted } from "./extract";
 import {
   canonicalName,
   extractSaleNames,
   groupSameSales,
   matchKnownName,
   nameKey,
+  nameMatchers,
   nameSearchVariants,
   sameAsKnown,
   type CanonName,
@@ -107,7 +108,34 @@ export interface RunSummary {
   discovered: { brandId: string; name: string; start: string; end: string }[];
   /** 반복이 보여 꺼진 채로 제안한 패턴 ("브랜드|행사명") */
   suggestedPatterns: string[];
+  /**
+   * 새 행사 찾기에서 기사 본문을 열었는데 기간을 못 읽은 문장 샘플 (브랜드당 최대 DISCOVER_SAMPLES_PER_BRAND개,
+   * 각 DISCOVER_SAMPLE_CHARS자). 실행 기록 파일(last-run.json)에만 쓰고 Firestore에는 넣지 않는다. 없으면 생략
+   */
+  discoverSamples?: { brandId: string; reason: string; text: string }[];
 }
+
+/**
+ * 새 행사 찾기 본문 진단 집계 → " (본문 13건: snippet 없음 8 · 날짜 없음 3 · 지난 기간 2)". 많은 이유부터. 없으면 ""
+ * (기사 하나는 한 건으로 센다)
+ */
+export function diagText(diag: Map<string, number>): string {
+  const total = [...diag.values()].reduce((a, b) => a + b, 0);
+  if (!total) return "";
+  const parts = [...diag].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`);
+  return ` (본문 ${total}건: ${parts.join(" · ")})`;
+}
+
+/** 값별 개수 */
+const countValues = (m: Map<string, string>) => {
+  const out = new Map<string, number>();
+  for (const v of m.values()) out.set(v, (out.get(v) ?? 0) + 1);
+  return out;
+};
+
+/** 진단 샘플 수·길이 (기사 본문을 저장하지 않도록 짧게) */
+export const DISCOVER_SAMPLES_PER_BRAND = 2;
+export const DISCOVER_SAMPLE_CHARS = 80;
 
 export interface Deps {
   fetcher: Fetcher;
@@ -141,6 +169,7 @@ function mergeGroupsInto(target: Map<string, NewsGroup>, from: Map<string, NewsG
     const x = target.get(rk);
     if (x) {
       g.publishers.forEach((p) => x.publishers.add(p));
+      if (x.endOnly && g.start < x.start) x.start = g.start;
       if (g.latest && (!x.latest || g.latest > x.latest)) x.latest = g.latest;
       if (g.discounts?.length) x.discounts = [...(x.discounts ?? []), ...g.discounts];
     } else target.set(rk, { ...g, publishers: new Set(g.publishers), ...(g.discounts ? { discounts: [...g.discounts] } : {}) });
@@ -176,7 +205,8 @@ export function mergeDiscoveredNames(entries: DiscoveredName[], aliases: string[
 }
 
 /** 이름에 언론 합의(NEWS_MIN_PUBLISHERS곳 이상이 같은 기간)가 있는지 */
-const hasConsensus = (d: Pick<DiscoveredName, "groups">) => (clusterRanges([...d.groups.values()])[0]?.publishers.size ?? 0) >= NEWS_MIN_PUBLISHERS;
+const hasConsensus = (d: Pick<DiscoveredName, "groups">) =>
+  (clusterRanges([...d.groups.values()].filter((g) => !g.endOnly))[0]?.publishers.size ?? 0) >= NEWS_MIN_PUBLISHERS;
 
 /** 커뮤니티 글 하나가 가리키는 브랜드·행사 */
 interface CommunitySignal {
@@ -219,6 +249,8 @@ interface RangeGroup<T> {
   latest?: string;
   /** 이 기간을 뒷받침한 기사들에서 읽은 할인 정보 (기사마다 하나, 비어 있으면 생략) */
   discounts?: string[];
+  /** 종료일만 보도된 묶음 ("오는 15일까지"): start는 가장 이른 기사 날짜. 합의·자동 등록에 쓰지 않고 승인 대기로만 */
+  endOnly?: boolean;
 }
 
 /** 가장 많이 나온 값 (동률이면 먼저 나온 것). 없으면 undefined */
@@ -299,6 +331,20 @@ export async function runCrawl(store: Store, deps: Deps, opts: {
 
   /** 새 행사 찾기 증거: 감시 대상별로 행사 이름 → 기간 묶음 */
   const discoverEvidence: { src: Source; stats: string; names: Map<string, DiscoveredName> }[] = [];
+  /** 새 행사 찾기 진단 샘플 (브랜드별, 실행 기록 파일에만) */
+  const discoverSamples = new Map<string, { reason: string; text: string }[]>();
+  /** 샘플로 남길 이유의 우선순위 (앞일수록 고칠 단서가 됨) */
+  const SAMPLE_PRIORITY = ["날짜 형식 모름", "과거 언급", "날짜 없음"];
+  const addDiscoverSample = (brandId: string, reason: string, line: string) => {
+    const rank = SAMPLE_PRIORITY.indexOf(reason);
+    if (rank < 0) return;
+    const text = shortSample(line, DISCOVER_SAMPLE_CHARS);
+    const list = discoverSamples.get(brandId) ?? [];
+    if (list.some((x) => x.text === text)) return;
+    list.push({ reason, text });
+    list.sort((a, b) => SAMPLE_PRIORITY.indexOf(a.reason) - SAMPLE_PRIORITY.indexOf(b.reason));
+    discoverSamples.set(brandId, list.slice(0, DISCOVER_SAMPLES_PER_BRAND));
+  };
 
   /** 커뮤니티 단서 (게시판별로 모으고 decideCommunity에서 브랜드+행사별로 판정) */
   /** viaSearch: 뉴스·새 행사 찾기 검색 결과의 블로그·카페 글 (그 감시 대상의 진단은 뉴스 쪽에서 쓴다) */
@@ -390,6 +436,8 @@ export async function runCrawl(store: Store, deps: Deps, opts: {
     summary.siteRequests.push({ id: req.id, status });
   }
 
+  const samples = [...discoverSamples].flatMap(([brandId, list]) => list.map((x) => ({ brandId, ...x })));
+  if (samples.length) summary.discoverSamples = samples;
   return summary;
 
   /**
@@ -869,8 +917,21 @@ export async function runCrawl(store: Store, deps: Deps, opts: {
       const bodies = new Map<string, string | null>();
       let articlesRead = 0;
       let rendered = 0;
+      /**
+       * 본문을 열어 이름 주변을 본 결과 (기사 주소 → 이유, 진단용. 원문은 남기지 않음).
+       * 같은 기사를 여러 번 보면(다른 이름, 2단계) 처음 결과를 쓰되 기간을 찾은 결과가 있으면 그것으로
+       */
+      const diagByLink = new Map<string, string>();
+      const FOUND = new Set(["기간 찾음", "종료일만"]);
+      const note = (link: string, reason: string) => {
+        const prev = diagByLink.get(link);
+        if (!prev || (FOUND.has(reason) && !FOUND.has(prev)) || (reason === "기간 찾음" && prev === "종료일만")) diagByLink.set(link, reason);
+      };
+      /** 쓰지 않는 기간이면 그 이유 (취소·60일 초과·이미 끝남) */
+      const rejectReason = (x: { start: string; end: string; cancelled?: boolean }) =>
+        x.cancelled ? "취소" : diffDays(x.start, x.end) > 60 ? "60일 초과" : x.end < today ? "지난 기간" : undefined;
       const addRange = (d: DiscoveredName, x: Extracted, it: NewsItem, discount: string | undefined) => {
-        if (x.cancelled || diffDays(x.start, x.end) > 60 || x.end < today) return false;
+        if (rejectReason(x)) return false;
         const rk = `${x.start}|${x.end}`;
         const g = d.groups.get(rk) ?? { start: x.start, end: x.end, publishers: new Set<string>(), first: { item: it, src } };
         g.publishers.add(it.publisher);
@@ -878,6 +939,51 @@ export async function runCrawl(store: Store, deps: Deps, opts: {
         if (discount) (g.discounts ??= []).push(discount);
         d.groups.set(rk, g);
         return true;
+      };
+      /** 종료일만 보도 ("오는 15일까지"): 따로 묶어 둔다 (합의·자동 등록에 쓰지 않음) */
+      const addEndOnly = (d: DiscoveredName, x: EndOnly, it: NewsItem) => {
+        if (rejectReason(x)) return false;
+        const rk = `~|${x.end}`;
+        const g: NewsGroup = d.groups.get(rk) ?? { start: x.start, end: x.end, publishers: new Set<string>(), first: { item: it, src }, endOnly: true };
+        if (x.start < g.start) g.start = x.start;
+        g.publishers.add(it.publisher);
+        if (!g.latest || it.date > g.latest) g.latest = it.date;
+        d.groups.set(rk, g);
+        return true;
+      };
+      /**
+       * 기사 본문의 이름 주변에서 기간을 찾아 넣고, 결과를 진단에 센다.
+       * "range": 온전한 기간을 넣음, "end": 종료일만 넣음, null: 못 찾음 (이유는 diag에)
+       */
+      const examineBody = (d: DiscoveredName, it: NewsItem, body: string, matchers: (string | string[])[], label: string, headText: string) => {
+        const snippet = articleSnippets(body, matchers);
+        const discount = extractDiscount(`${headText}\n${snippet}`);
+        const ranges = extractEvents(snippet, today, { refDate: it.date, fallbackTitle: label });
+        let added = false;
+        for (const x of ranges) added = addRange(d, x, it, discount) || added;
+        if (added) {
+          note(it.link, "기간 찾음");
+          return "range" as const;
+        }
+        if (ranges.length) {
+          note(it.link, rejectReason(ranges[0]) ?? "제외");
+          return null;
+        }
+        const ends = extractEndOnly(snippet, it.date);
+        let endAdded = false;
+        for (const x of ends) endAdded = addEndOnly(d, x, it) || endAdded;
+        if (endAdded) {
+          note(it.link, "종료일만");
+          return "end" as const;
+        }
+        if (ends.length) {
+          note(it.link, rejectReason(ends[0]) ?? "제외");
+          return null;
+        }
+        const { reason, sample } = diagnoseNoRange(snippet);
+        note(it.link, reason);
+        if (sample) addDiscoverSample(src.brandId, reason, sample);
+        return null;
       };
       for (const it of items) {
         const text = `${it.title}\n${it.description}`;
@@ -904,17 +1010,14 @@ export async function runCrawl(store: Store, deps: Deps, opts: {
             const lines = text.split(/\n+/).filter((l) => norm(l).includes(key));
             ranges = extractEvents(lines.join("\n"), today, { refDate: it.date });
           }
-          let snippet = "";
-          if (!ranges.length) {
+          if (ranges.length) {
+            // 기사 하나가 말하는 할인 정보 (제목·요약, 뉴스 감시와 같은 방식)
+            const discount = extractDiscount(text);
+            for (const x of ranges) addRange(d, x, it, discount);
+          } else {
             const body = await openArticle(it.link);
-            if (body) {
-              snippet = articleSnippets(body, nameSearchVariants(forms));
-              ranges = extractEvents(snippet, today, { refDate: it.date });
-            }
+            if (body) examineBody(d, it, body, nameMatchers(forms, aliases), forms[0], text);
           }
-          // 기사 하나가 말하는 할인 정보 (제목·요약·본문 발췌, 뉴스 감시와 같은 방식)
-          const discount = extractDiscount(`${text}\n${snippet}`);
-          for (const x of ranges) addRange(d, x, it, discount);
         }
       }
 
@@ -926,6 +1029,7 @@ export async function runCrawl(store: Store, deps: Deps, opts: {
       let followNames = 0;
       let followOpened = 0;
       let followFound = 0;
+      let followEnds = 0;
       let followSearches = 0;
       let followSearchHits = 0;
       const needy = [...names.values()]
@@ -935,7 +1039,9 @@ export async function runCrawl(store: Store, deps: Deps, opts: {
         if (budget.discoverFollow >= DISCOVER_FOLLOW_PER_RUN) break;
         followNames++;
         const knownName = d.canon && matchKnownName(d.canon, known, aliases);
-        const queries = nameSearchVariants([...new Set(d.forms), ...(knownName ? [knownName.replace(/\s*[(（][^)）]*[)）]/g, "")] : [])]);
+        const followForms = [...new Set(d.forms), ...(knownName ? [knownName.replace(/\s*[(（][^)）]*[)）]/g, "")] : [])];
+        const queries = nameSearchVariants(followForms);
+        const matchers = nameMatchers(followForms, aliases);
         // 이미 기간을 준 언론사·이번에 본 언론사는 건너뛴다 (같은 언론사는 한 표). 원문 링크를 먼저
         const counted = new Set([...d.groups.values()].flatMap((g) => [...g.publishers]));
         const tried = new Set<string>();
@@ -989,14 +1095,11 @@ export async function runCrawl(store: Store, deps: Deps, opts: {
           }
           tried.add(it.publisher);
           if (!body) continue;
-          const snippet = articleSnippets(body, queries);
-          const discount = extractDiscount(`${it.title}\n${it.description}\n${snippet}`);
-          let added = false;
-          for (const x of extractEvents(snippet, today, { refDate: it.date })) added = addRange(d, x, it, discount) || added;
-          if (added) {
+          const found = examineBody(d, it, body, matchers, mostFrequent(d.forms) ?? d.forms[0], `${it.title}\n${it.description}`);
+          if (found === "range") {
             followFound++;
             counted.add(it.publisher);
-          }
+          } else if (found === "end") followEnds++;
         }
       }
 
@@ -1013,8 +1116,9 @@ export async function runCrawl(store: Store, deps: Deps, opts: {
         (followNames
           ? ` → 날짜 없는 이름 ${followNames}개` +
             (followSearches ? ` 이름 재검색 ${followSearches}회 (원문 기사 ${followSearchHits}건 추가)` : "") +
-            ` 본문 추가 열람 ${followOpened}건 (기간 찾음 ${followFound}건)`
-          : "");
+            ` 본문 추가 열람 ${followOpened}건 (기간 찾음 ${followFound}건${followEnds ? ` · 종료일만 ${followEnds}건` : ""})`
+          : "") +
+        diagText(countValues(diagByLink));
       discoverEvidence.push({ src, stats, names });
       await store.updateSource(src.id, { lastCheckedAt: now, lastHash: sha(items.map((i) => i.link).sort().join("|")), lastError: "" });
       return { status: "collected", found: names.size };
@@ -1078,7 +1182,7 @@ export async function runCrawl(store: Store, deps: Deps, opts: {
         labels.push({ name, n: d.publishers.size });
         /** 이 일정 제목이 같은 행사인지 (별칭·연도·계절 순서 무시) */
         const same = (title: string) => nameKey(title) === key || sameAsKnown(canon, title, aliases);
-        const ranked = clusterRanges([...d.groups.values()]);
+        const ranked = clusterRanges([...d.groups.values()].filter((g) => !g.endOnly));
         const trusted = (i: number) =>
           i === 0 && ranked[0].publishers.size >= NEWS_MIN_PUBLISHERS && (ranked[1]?.publishers.size ?? 0) < ranked[0].publishers.size;
         for (const [i, g] of ranked.entries()) {
@@ -1135,6 +1239,36 @@ export async function runCrawl(store: Store, deps: Deps, opts: {
             await addTrackingSource(brandId, name, aliases, g.first.src.url);
           } else if (kind === "candidate") pending++;
           else skipped++;
+        }
+        // 종료일만 보도된 기간: 시작일을 모르므로 자동 등록하지 않고 승인 대기로만 보낸다.
+        // 온전한 기간과 끝이 가까우면 같은 행사로 보고 따로 올리지 않는다
+        const ends = [...d.groups.values()].filter((g) => g.endOnly).sort((a, b) => b.publishers.size - a.publishers.size || a.end.localeCompare(b.end));
+        const shown: string[] = ranked.map((g) => g.end);
+        for (const g of ends) {
+          if (shown.some((e) => Math.abs(diffDays(e, g.end)) <= NEAR_RANGE_DAYS)) continue;
+          shown.push(g.end);
+          const n = g.publishers.size;
+          const x: Extracted = {
+            title: name,
+            start: g.start,
+            end: g.end,
+            snippet: `[${[...g.publishers].join(", ")}] ${g.first.item.title}`.slice(0, 200),
+            hasKeyword: true,
+          };
+          // 이미 있는 같은 브랜드 일정과 겹치면 근거로만 센다 (시작일을 모르니 기존 일정을 고치지 않음)
+          if (events.some((e) => !e.hidden && e.brandId === brandId && e.start <= x.end && e.end >= x.start)) {
+            existing++;
+            continue;
+          }
+          if (events.some((e) => e.hidden && e.brandId === brandId && same(e.title) && e.start <= x.end && e.end >= x.start)) {
+            skipped++;
+            continue;
+          }
+          const reason =
+            `${knownName ? `알려진 행사 '${knownName}'` : "새 행사 발견"} · 종료일만 보도 ` +
+            `(${x.end.slice(5).replace("-", "/")}까지, 시작일은 기사 날짜로 둠, 언론 ${n}곳)`;
+          const kind = await apply(x, { kind: "candidate", reason }, g.first.src, g.first.item.link, "news", g.latest);
+          if (kind === "candidate") pending++;
         }
         if (await suggestPattern(brandId, name)) suggested.push(name);
       }

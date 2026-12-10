@@ -42,7 +42,9 @@ async function main() {
       log: (line) => console.log(`[수집] ${line}`),
     },
   );
-  await db.collection("meta").doc("lastRun").set(summary); // 관리자 화면 표시용
+  // 관리자 화면 표시용. 기사 문장 샘플(discoverSamples)은 실행 기록 파일에만 남기고 Firestore에는 넣지 않는다
+  const { discoverSamples, ...forDb } = summary;
+  await db.collection("meta").doc("lastRun").set(forDb);
 
   // 공개 저장소에 남기는 실행 기록: 감시 대상별 결과 요약 (개인정보 없음)
   const status = new Map(summary.sources.map((s) => [s.id, s.status]));
@@ -58,10 +60,11 @@ async function main() {
     .sort((a, b) => a.brand.localeCompare(b.brand) || a.kind.localeCompare(b.kind));
   // 언론사 RSS 피드별 글 수·오류 (주소가 맞는지 첫 실행에서 확인용), 쓴 검색원
   const providers = newsSources.map((s) => s.name ?? "?");
-  const report = { ...summary, defaults, history, providers, feeds: feeds.status(), sources };
+  const report = { ...forDb, defaults, history, providers, feeds: feeds.status(), sources };
   console.log(JSON.stringify(report, null, 2));
   mkdirSync("crawler/runs", { recursive: true });
-  writeFileSync("crawler/runs/last-run.json", JSON.stringify(report, null, 2) + "\n");
+  // 새 행사 찾기 진단 샘플(브랜드당 최대 2개, 80자)은 이 파일에만
+  writeFileSync("crawler/runs/last-run.json", JSON.stringify(discoverSamples ? { ...report, discoverSamples } : report, null, 2) + "\n");
 }
 
 main()

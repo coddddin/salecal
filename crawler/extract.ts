@@ -31,10 +31,12 @@ const KEYWORD = /(세일|할인|특가|페스타|페스티벌|위크|데이|기�
 const DOW = "(?:\\s*[(（]\\s*[월화수목금토일]\\s*[)）])?";
 // 연도(선택) + 월 + 일
 const KO_DATE = `(?:(\\d{4})\\s*[.\\-/년]\\s*)?(\\d{1,2})\\s*[.\\-/월]\\s*(\\d{1,2})\\s*일?${DOW}`;
-const SEP = "\\s*(?:~|∼|〜|–|—|-|부터)\\s*";
+// "12월 1일부터 오는 15일까지"의 "오는"은 건너뛴다
+const SEP = "\\s*(?:~|∼|〜|–|—|-|부터)\\s*(?:오는\\s*)?";
 // 끝 날짜: 전체 형식 또는 "7일"처럼 일만
 const NOT_DURATION = "(?!\\s*(?:간|동안))";
-const KO_RANGE = new RegExp(`${KO_DATE}${SEP}(?:${KO_DATE}|(\\d{1,2})\\s*일${NOT_DURATION}${DOW})`, "g");
+// 끝 날짜가 "내달 4일"이면 시작 달의 다음 달
+const KO_RANGE = new RegExp(`${KO_DATE}${SEP}(?:${KO_DATE}|(?:(내달|다음\\s*달)\\s*)?(\\d{1,2})\\s*일${NOT_DURATION}${DOW})`, "g");
 // "12월 1일부터 7일간", "29일부터 7일간" → 시작일 + 기간
 const KO_DURATION = new RegExp(`(?:${KO_DATE}|(\\d{1,2})\\s*일)\\s*(?:부터|에서)?\\s*(\\d{1,2})\\s*일\\s*(?:간|동안)`, "g");
 
@@ -80,8 +82,20 @@ function buildRange(
   return { start, end };
 }
 
-/** 기사 날짜 기준으로 "1~7일"의 월을 정한다. 내달/다음 달이면 다음 달, 이미 지난 날이면 다음 달 */
-function dayOnlyRange(sd: number, ed: number, rel: string | undefined, refDate: string): { start: string; end: string } | null {
+/**
+ * 기사 날짜 기준으로 "1~7일"의 월을 정한다. 내달/다음 달이면 다음 달.
+ * 달 표시가 없으면 기사 달로 보되, 시작일이 일주일 넘게 지났고 끝날도 이미 지났으면 다음 달로 본다
+ * (12월 9일 기사의 "1일부터 15일까지"는 진행 중인 12월 행사, 12월 20일 기사의 "1~7일"은 1월 행사).
+ * "지난 1일부터"처럼 지난 날이 분명하면 기사 날짜보다 뒤일 때 지난달로 본다.
+ * endNextMonth: "28일부터 내달 4일까지"처럼 끝 날짜만 다음 달
+ */
+function dayOnlyRange(
+  sd: number,
+  ed: number,
+  rel: string | undefined,
+  refDate: string,
+  endNextMonth = false,
+): { start: string; end: string } | null {
   const [ry, rm] = refDate.split("-").map(Number);
   let y = ry;
   let m = rm;
@@ -93,11 +107,29 @@ function dayOnlyRange(sd: number, ed: number, rel: string | undefined, refDate: 
     }
   };
   if (rel && /내달|다음/.test(rel)) next();
-  else if (!rel) {
+  else if (rel && /지난\s*달/.test(rel)) {
+    m -= 1;
+    if (m < 1) {
+      m = 12;
+      y -= 1;
+    }
+  } else if (rel && /지난/.test(rel)) {
     const cand = iso(y, m, sd);
-    if (cand && (Date.parse(refDate) - Date.parse(cand)) / 86_400_000 > 7) next();
+    if (cand && cand > refDate) {
+      m -= 1;
+      if (m < 1) {
+        m = 12;
+        y -= 1;
+      }
+    }
+  } else if (!rel && !endNextMonth) {
+    const cand = iso(y, m, sd);
+    const candEnd = ed >= sd ? iso(y, m, ed) : null;
+    const ended = !candEnd || candEnd < refDate;
+    if (cand && (Date.parse(refDate) - Date.parse(cand)) / 86_400_000 > 7 && ended) next();
   }
-  return buildRange(y, m, sd, undefined, ed < sd ? (m === 12 ? 1 : m + 1) : undefined, ed, refDate);
+  const nextOf = (x: number) => (x === 12 ? 1 : x + 1);
+  return buildRange(y, m, sd, undefined, endNextMonth || ed < sd ? nextOf(m) : undefined, ed, refDate);
 }
 
 function cleanTitle(line: string, matched: string): string {
@@ -122,8 +154,13 @@ function pickTitle(lines: string[], i: number, matched: string): { title: string
   return { title: prev.slice(0, 40), hasKeyword: false };
 }
 
-// 월 없이 일만 있는 기간: "1~7일", "1일부터 7일까지", "내달 1~7일" (기사 날짜 기준으로만 사용)
-const DAY_RANGE = /(?:(이달|이번\s*달|내달|다음\s*달)\s*)?(\d{1,2})\s*일?\s*(?:~|∼|〜|-|부터)\s*(\d{1,2})\s*일(?!\s*(?:간|동안))/g;
+// 월 없이 일만 있는 기간: "1~7일", "1일부터 7일까지", "내달 1~7일", "오는 11일부터 17일까지", "11일부터 오는 17일까지",
+// "28일부터 다음 달 4일까지", "지난 1일부터 15일까지" (기사 날짜 기준으로만 사용)
+const REL_MONTH = "이달|이번\\s*달|내달|다음\\s*달";
+const DAY_RANGE = new RegExp(
+  `(?:(${REL_MONTH}|지난\\s*달|지난)\\s*)?(?:오는\\s*)?(\\d{1,2})\\s*일?\\s*(?:~|∼|〜|-|부터)\\s*(?:오는\\s*)?(?:(내달|다음\\s*달)\\s*)?(\\d{1,2})\\s*일(?!\\s*(?:간|동안))`,
+  "g",
+);
 
 export interface ExtractOptions {
   /**
@@ -131,7 +168,18 @@ export interface ExtractOptions {
    * (공지 페이지에서는 쓰지 않음: 근거 없는 월 추정을 피하기 위해)
    */
   refDate?: string;
+  /** 날짜 줄과 위쪽 줄에서 제목을 못 찾았을 때 쓸 제목 (새 행사 찾기: 이미 아는 행사 이름). 없으면 그 기간은 버린다 */
+  fallbackTitle?: string;
 }
+
+/**
+ * "지난달 28일부터", "지난 11월 28일부터": 이미 시작해 진행 중인 행사의 시작일. 지난 행사(PAST_REF)로 보지 않는다
+ * ("…열린", "…진행됐다"처럼 끝난 말이 따로 있으면 그 말로 걸러진다)
+ */
+const ONGOING_START = /지난\s*(?:달|\d{1,2}\s*월)\s*\d{1,2}\s*일\s*(?:부터|에?\s*시작)/g;
+
+// 사이에 숫자 없는 말이 30자까지 낀 "N일부터(N일 시작해) … M일까지"
+const SPLIT_DAY_RANGE = /(?:(지난\s*달|지난|오는)\s*)?(\d{1,2})\s*일\s*(?:부터|에?\s*시작(?:해|한|된|돼|하여)?)[^\d~∼〜]{1,30}?(?:오는\s*)?(\d{1,2})\s*일\s*까지/g;
 
 const TIME_OF_DAY = /(?:오전|오후|밤|낮|저녁|새벽|자정|정오)?\s*\d{1,2}\s*시(?:\s*\d{1,2}\s*분)?|\d{1,2}:\d{2}|자정|정오/g;
 
@@ -152,13 +200,14 @@ export function extractEvents(text: string, today: string, opts: ExtractOptions 
     let rest = line; // 월이 있는 형식으로 읽은 부분을 지운 나머지 (일만 있는 형식 검사용)
     for (const m of line.matchAll(KO_RANGE)) {
       rest = rest.replace(m[0], " ");
-      const [all, sy, sm, sd, ey, em, ed, edOnly] = m;
+      const [all, sy, sm, sd, ey, em, ed, edRel, edOnly] = m;
       const r = buildRange(
         sy ? +sy : undefined,
         +sm,
         +sd,
         ey ? +ey : undefined,
-        em ? +em : undefined,
+        // "11월 28일부터 14일까지"처럼 끝 날이 시작 날보다 작으면 다음 달 (다음 해가 아님)
+        em ? +em : edRel || (edOnly && +edOnly < +sd) ? (+sm % 12) + 1 : undefined,
         ed ? +ed : +edOnly,
         base,
       );
@@ -182,6 +231,13 @@ export function extractEvents(text: string, today: string, opts: ExtractOptions 
     }
     if (opts.refDate) {
       for (const m of rest.matchAll(DAY_RANGE)) {
+        const [all, rel, sd, endRel, ed] = m;
+        rest = rest.replace(all, " ");
+        const r = dayOnlyRange(+sd, +ed, rel, opts.refDate, Boolean(endRel));
+        if (r) push(r, all, i);
+      }
+      // "지난 1일부터 진행 중인 메가뷰티쇼는 오는 15일까지": 시작과 끝 사이에 다른 말이 낀 기간
+      for (const m of rest.matchAll(SPLIT_DAY_RANGE)) {
         const [all, rel, sd, ed] = m;
         const r = dayOnlyRange(+sd, +ed, rel, opts.refDate);
         if (r) push(r, all, i);
@@ -207,19 +263,19 @@ export function extractEvents(text: string, today: string, opts: ExtractOptions 
 
   function push(r: { start: string; end: string }, matched: string, i: number) {
     if (opts.refDate) {
-      if (PAST_REF.test(lines[i])) return;
+      if (PAST_REF.test(lines[i].replace(ONGOING_START, " "))) return;
       if ((Date.parse(r.start) - Date.parse(opts.refDate)) / 86_400_000 > NEWS_MAX_AHEAD_DAYS) return;
     }
     const picked = pickTitle(lines, i, matched);
     const cancelled = CANCELLED.test(lines[i]) || CANCELLED.test(picked.title);
     const title = picked.title.replace(new RegExp(CANCELLED.source, "gi"), "").replace(/\s+/g, " ").trim();
-    const key = `${r.start}|${r.end}|${title}`;
-    if (!title || seen.has(key)) return;
+    const key = `${r.start}|${r.end}|${title || opts.fallbackTitle}`;
+    if (!(title || opts.fallbackTitle) || seen.has(key)) return;
     seen.add(key);
     const discount = discountNear(lines, i);
     out.push({
       ...r,
-      title,
+      title: title || opts.fallbackTitle!,
       hasKeyword: picked.hasKeyword,
       snippet: lines[i].slice(0, 200),
       ...(cancelled ? { cancelled } : {}),
@@ -241,4 +297,98 @@ function discountNear(lines: string[], i: number): string | undefined {
     picked.push(lines[k]);
   }
   return extractDiscount(picked.join("\n"));
+}
+
+// ── 종료일만 있는 기사 ("오는 15일까지", "다음 달 5일까지", "내년 1월 4일까지", "12.15까지") ──
+
+const END_ONLY = new RegExp(
+  `(?:(${REL_MONTH}|내년)\\s*)?(?:오는\\s*)?(?:(\\d{4})\\s*년\\s*)?(?:(\\d{1,2})\\s*(?:월|[./])\\s*)?(\\d{1,2})\\s*일?${DOW}\\s*까지`,
+  "g",
+);
+/** 행사가 이어진다는 말 (신청·응모 기한과 구분) */
+const ONGOING = /(진행|열린|연다|열고|열어|이어|계속|운영|개최|펼친|펼쳐|선보|실시|할인|세일|특가|판매|혜택|만날\s*수|즐길\s*수|구매할\s*수)/;
+/** 행사 기간이 아닌 기한 (신청·응모·접수 마감 등) */
+const DEADLINE = /(신청|응모|접수|모집|마감|제출|사전\s*예약)/;
+
+export interface EndOnly {
+  /** 기사 날짜 (시작일은 모름: 적어도 이날 진행 중이라는 뜻) */
+  start: string;
+  end: string;
+  snippet: string;
+  cancelled?: boolean;
+}
+
+/**
+ * 기간 없이 끝나는 날만 말하는 기사 문장("오는 15일까지 진행한다")에서 종료일을 읽는다. 기사 날짜가 있어야 한다.
+ * 같은 줄에 온전한 기간이 있거나, 지난 행사·결과(PAST_REF)를 말하거나, 신청·응모 마감이거나,
+ * 행사가 이어진다는 말(진행·할인 등)이 없으면 읽지 않는다. 종료일이 기사 날짜보다 앞이거나 60일 넘게 뒤면 버린다.
+ * 시작일은 모르므로 start에는 기사 날짜를 넣는다. 자동 등록 근거로 쓰지 말 것 (승인 대기용).
+ */
+export function extractEndOnly(text: string, refDate: string): EndOnly[] {
+  const out: EndOnly[] = [];
+  const seen = new Set<string>();
+  const [ry, rm] = refDate.split("-").map(Number);
+  for (const raw of text.split(/\n+/)) {
+    const line = raw.replace(TIME_OF_DAY, " ").replace(/\s+/g, " ").trim();
+    if (!line || PAST_REF.test(line) || DEADLINE.test(line) || !ONGOING.test(line)) continue;
+    if (extractEvents(line, refDate, { refDate, fallbackTitle: "-" }).length) continue;
+    for (const m of line.matchAll(END_ONLY)) {
+      const [, rel, y, mo, d] = m;
+      // "1일부터 15일까지"의 끝처럼 앞에 시작이 붙은 것은 기간 표현이다 (위에서 못 읽었으면 건너뜀)
+      if (/(?:~|∼|〜|-|부터)\s*$/.test(line.slice(0, m.index ?? 0))) continue;
+      let year = y ? +y : rel === "내년" ? ry + 1 : ry;
+      let month = mo ? +mo : rm;
+      if (!mo && rel && /내달|다음/.test(rel)) month = rm + 1;
+      if (month > 12) {
+        month -= 12;
+        year += 1;
+      }
+      let end = iso(year, month, +d);
+      if (!end) continue;
+      // 달 표시 없는 "5일까지"가 기사 날짜보다 앞이면 다음 달, 연도 없는 "1월 4일까지"가 앞이면 내년
+      if (end < refDate && !y && !rel) end = mo ? iso(year + 1, month, +d) : iso(rm === 12 ? ry + 1 : ry, rm === 12 ? 1 : rm + 1, +d);
+      if (!end || end < refDate || (Date.parse(end) - Date.parse(refDate)) / 86_400_000 > 60 || seen.has(end)) continue;
+      seen.add(end);
+      out.push({ start: refDate, end, snippet: line.slice(0, 200), ...(CANCELLED.test(line) ? { cancelled: true } : {}) });
+    }
+  }
+  return out;
+}
+
+// ── 본문을 열었는데 기간을 못 찾은 이유 (진단용) ──
+
+/** 날짜처럼 보이는 말 ("15일", "12월", "12.15") */
+const DATEISH = /\d{1,2}\s*(?:월|일)|\d{1,2}\s*[./]\s*\d{1,2}/;
+/** 기사 첫 문장의 "…라고 8일 밝혔다" 같은 보도 날짜 (행사 날짜가 아님) */
+const REPORT_DATE = /\d{1,2}\s*일\s*(?:밝혔|전했|말했|발표했|공개했|설명했|알렸)/g;
+
+export type NoRangeReason = "snippet 없음" | "날짜 없음" | "과거 언급" | "날짜 형식 모름";
+
+/**
+ * 기간을 하나도 못 읽은 발췌문의 이유와 샘플 줄 (날짜가 보이는 줄, 없으면 첫 줄).
+ * - snippet 없음: 본문에서 행사 이름이 나온 문장을 못 찾음
+ * - 날짜 없음: 이름 문장(과 다음 문장)에 날짜가 없음 ("8일 밝혔다" 같은 보도 날짜는 빼고 봄)
+ * - 과거 언급: 날짜 줄이 모두 지난 행사·결과를 말함 (PAST_REF)
+ * - 날짜 형식 모름: 날짜는 보이는데 기간으로 못 읽음
+ */
+export function diagnoseNoRange(snippet: string): { reason: NoRangeReason; sample?: string } {
+  const lines = snippet
+    .split(/\n+/)
+    .map((l) => l.replace(/\s+/g, " ").trim())
+    .filter(Boolean);
+  if (!lines.length) return { reason: "snippet 없음" };
+  const dated = lines.filter((l) => DATEISH.test(l.replace(REPORT_DATE, " ")));
+  if (!dated.length) return { reason: "날짜 없음", sample: lines[0] };
+  const fresh = dated.filter((l) => !PAST_REF.test(l));
+  if (!fresh.length) return { reason: "과거 언급", sample: dated[0] };
+  return { reason: "날짜 형식 모름", sample: fresh[0] };
+}
+
+/** 진단 샘플: 날짜가 보이는 곳 주변 max자 */
+export function shortSample(line: string, max = 80): string {
+  const t = line.replace(/\s+/g, " ").trim();
+  if (t.length <= max) return t;
+  const at = t.replace(REPORT_DATE, (x) => " ".repeat(x.length)).search(DATEISH);
+  const from = at < 0 ? 0 : Math.max(0, Math.min(at - Math.floor(max / 3), t.length - max));
+  return t.slice(from, from + max);
 }

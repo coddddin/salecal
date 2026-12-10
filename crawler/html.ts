@@ -50,37 +50,79 @@ const ARTICLE_SELECTORS = [
   ".article_body",
   ".article-body",
   ".news_body",
+  // 국내 언론사에서 쓰는 본문 영역 (맞지 않으면 다음 것으로 넘어감)
+  "#articletxt",
+  ".news_cnt_detail_wrap",
+  "#textBody",
+  ".story-news",
+  "#article_content",
+  "#articleText",
+  ".article_view",
   "article",
 ];
 
+/** 본문 영역을 못 찾아 페이지 전체를 읽을 때 지우는 메뉴·머리말·꼬리말 (메뉴 글이 첫 문장에 붙어 엉뚱한 날짜가 섞이지 않게) */
+const PAGE_CHROME = "nav,header,footer,aside,form,[role=navigation],[role=banner],[role=contentinfo],.gnb,.lnb,.menu,#menu,#gnb,#header,#footer";
+
 /**
- * 기사 HTML에서 검색어가 나온 문장과 바로 다음 문장만 뽑는다.
+ * 기간·종료일처럼 보이는 말 ("1일부터", "1~15일", "12.1~12.15", "15일까지", "7일간").
+ * "…라고 8일 밝혔다" 같은 보도 날짜나 "2026.12.08 10:30" 같은 입력 시각은 해당하지 않는다
+ */
+const PERIODISH = /\d{1,2}\s*일?\s*(?:\([월화수목금토일]\)\s*)?(?:~|∼|〜|–|-|부터|까지)|\d{1,2}\s*일\s*(?:간|동안)/;
+const hasDate = (s: string) => PERIODISH.test(s);
+/** 이름 문장에 날짜가 없을 때 뒤에서 더 보는 문장 수 ("…연다고 8일 밝혔다. 500개 브랜드가 참여한다. 행사는 15일까지.") */
+const FOLLOW_SENTENCES = 2;
+
+/**
+ * 검색어 하나: 문자열이면 그 말(띄어쓰기·대소문자 무시)이 들어간 문장,
+ * 문자열 배열이면 그 말들이 모두 들어간 문장 (예: ["롯데백화점", "정기세일"] → "롯데백화점은 … 정기세일을").
+ * articleSnippets에 넘기는 목록 안에서만 이 뜻이다 (목록 자체가 문자열 배열이면 "이 중 하나")
+ */
+export type SnippetQuery = string | string[];
+
+/**
+ * 기사 HTML에서 검색어가 나온 문장만 뽑는다. 그 문장에 날짜가 없으면 날짜가 나오는 문장까지 뒤로 최대 2문장 더.
  * (기사에는 작년 행사, 다른 회사 행사 날짜도 섞여 있어서 범위를 좁힘)
  */
-export function articleSnippets(html: string, query: string | string[], maxChars = 2000): string {
+export function articleSnippets(html: string, query: SnippetQuery | SnippetQuery[], maxChars = 2000): string {
   let text = "";
+  const $page = cheerio.load(html);
   for (const sel of ARTICLE_SELECTORS) {
+    // 없는 영역이면 건너뛴다 (htmlToText는 영역이 없으면 페이지 전체를 돌려줌: 메뉴·많이 본 뉴스가 섞이던 원인)
+    if (!$page(sel).length) continue;
     const t = htmlToText(html, sel);
     if (t.length > 200) {
       text = t;
       break;
     }
   }
-  if (!text) text = htmlToText(html);
+  if (!text) {
+    $page(PAGE_CHROME).remove();
+    text = htmlToText($page.html());
+  }
   // 여러 검색어 중 하나라도 들어간 문장 (같은 행사의 다른 이름: "무진장 겨울 블프" / "무진장 블랙프라이데이")
-  const qs = (Array.isArray(query) ? query : [query]).map((x) => x.replace(/\s+/g, "").toLowerCase()).filter(Boolean);
+  const squash = (x: string) => x.replace(/\s+/g, "").toLowerCase();
+  // 문자열 배열은 "이 중 하나" (모두 들어가야 하는 묶음은 [["롯데백화점", "정기세일"]]처럼 한 번 더 감싼다)
+  const list: SnippetQuery[] = typeof query === "string" ? [query] : query;
+  const qs = list
+    .map((q) => (typeof q === "string" ? [squash(q)] : q.map(squash)).filter(Boolean))
+    .filter((q) => q.length);
   const sentences = text
     .replace(/\n+/g, " ")
-    .split(/(?<=[.!?。]|다\.)\s+/)
+    // 문장 끝 마침표에서 나눈다. "12. 1 ~ 12. 15"처럼 숫자 사이의 점은 나누지 않음
+    .split(/(?<=[!?。])\s+|(?<=\.)(?<!\d\.)\s+|(?<=\d\.)\s+(?!\d)/)
     .map((s) => s.trim())
     .filter(Boolean);
   const picked: string[] = [];
   sentences.forEach((s, i) => {
-    const squashed = s.replace(/\s+/g, "").toLowerCase();
-    if (qs.some((q) => squashed.includes(q))) {
-      picked.push(s);
-      // 검색어 문장에 숫자가 없을 때만 다음 문장까지 (다른 행사 날짜가 섞이는 것 방지)
-      if (!/\d/.test(s) && sentences[i + 1]) picked.push(sentences[i + 1]);
+    const squashed = squash(s);
+    if (!qs.some((q) => q.every((w) => squashed.includes(w)))) return;
+    picked.push(s);
+    // 검색어 문장에 날짜가 없을 때만 뒤 문장을 더 본다 (날짜가 나온 문장에서 멈춤: 다른 행사 날짜가 섞이는 것 방지)
+    if (hasDate(s)) return;
+    for (let k = i + 1; k <= i + FOLLOW_SENTENCES && k < sentences.length; k++) {
+      picked.push(sentences[k]);
+      if (hasDate(sentences[k])) break;
     }
   });
   return [...new Set(picked)].join("\n").slice(0, maxChars);
