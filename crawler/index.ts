@@ -5,6 +5,8 @@ import { syncDefaults } from "./defaults";
 import { syncHistory } from "./history-sync";
 import { httpFetcher } from "./fetch";
 import { FirestoreStore, firestoreFromEnv } from "./firestore-store";
+import { daumSources } from "./daum";
+import { publisherFeeds } from "./feeds";
 import { bingNews, combineNews, googleNews, naverNews, type NewsSearch } from "./news";
 import { runCrawl } from "./pipeline";
 
@@ -19,10 +21,15 @@ async function main() {
   // 최근 5년 과거 기록 중 끝난 회차를 지난 일정으로 반영 (고정 id, 관리자가 고친·지운 건 그대로)
   const history = await syncHistory(store, today, { history: HISTORY });
 
-  // Google(제목) + Bing(원문 링크·요약, 키 불필요). 네이버 구 API 키가 있으면 함께 사용
-  const newsSources: NewsSearch[] = [googleNews, bingNews];
-  const { NAVER_CLIENT_ID, NAVER_CLIENT_SECRET } = process.env;
+  // Google(제목) + Bing(원문 링크·요약, 키 불필요) + 언론사 RSS(원문 링크, 실행당 한 번 받아 검색어로 거름).
+  // 카카오 REST API 키가 있으면 Daum 웹·블로그·카페 검색, 네이버 구 API 키가 있으면 네이버 뉴스도 함께 사용
+  const feeds = publisherFeeds(httpFetcher);
+  const newsSources: NewsSearch[] = [googleNews, bingNews, feeds];
+  const { NAVER_CLIENT_ID, NAVER_CLIENT_SECRET, KAKAO_REST_API_KEY } = process.env;
   if (NAVER_CLIENT_ID && NAVER_CLIENT_SECRET) newsSources.push(naverNews(NAVER_CLIENT_ID, NAVER_CLIENT_SECRET));
+  const daum = daumSources(KAKAO_REST_API_KEY);
+  newsSources.push(...daum);
+  console.log(daum.length ? "Daum 검색 API 사용 (웹·블로그·카페)" : "KAKAO_REST_API_KEY 없음: Daum 검색은 건너뜀");
 
   const summary = await runCrawl(
     store,
@@ -49,7 +56,9 @@ async function main() {
       result: s.lastError || s.lastResult || "",
     }))
     .sort((a, b) => a.brand.localeCompare(b.brand) || a.kind.localeCompare(b.kind));
-  const report = { ...summary, defaults, history, sources };
+  // 언론사 RSS 피드별 글 수·오류 (주소가 맞는지 첫 실행에서 확인용), 쓴 검색원
+  const providers = newsSources.map((s) => s.name ?? "?");
+  const report = { ...summary, defaults, history, providers, feeds: feeds.status(), sources };
   console.log(JSON.stringify(report, null, 2));
   mkdirSync("crawler/runs", { recursive: true });
   writeFileSync("crawler/runs/last-run.json", JSON.stringify(report, null, 2) + "\n");

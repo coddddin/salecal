@@ -50,6 +50,8 @@ jobs:
           # 선택: 네이버 검색 API (없으면 Google 뉴스만 사용)
           NAVER_CLIENT_ID: ${{ secrets.NAVER_CLIENT_ID }}
           NAVER_CLIENT_SECRET: ${{ secrets.NAVER_CLIENT_SECRET }}
+          # 선택: 카카오(Daum) 검색 API (웹·블로그·카페). 카카오 로그인과 같은 REST API 키. 없으면 건너뜀
+          KAKAO_REST_API_KEY: ${{ secrets.KAKAO_REST_API_KEY }}
         # 수동 실행(force 선택) 또는 코드가 바뀐 push 때는 전부 다시 추출
         run: pnpm crawl ${{ (inputs.force || github.event_name == 'push') && '--force' || '' }}
       # 구독 브랜드 세일 시작·마감 푸시 (VAPID 키가 없으면 건너뜀). 코드 push로 돈 실행에서는 보내지 않는다

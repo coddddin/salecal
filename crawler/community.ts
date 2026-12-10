@@ -5,7 +5,7 @@
  * - 봇 확인 페이지(Cloudflare 등)는 우회하지 않고 오류로 알린다.
  */
 import * as cheerio from "cheerio";
-import { BRAND_BY_ID } from "../src/data/brands";
+import { BRAND_BY_ID, BRANDS } from "../src/data/brands";
 
 export interface CommunityPost {
   title: string;
@@ -216,4 +216,10 @@ export function postOutboundLinks(html: string, postUrl: string): string[] {
     } catch {}
   });
   return [...out];
+}
+
+/** 어느 브랜드든 공식 도메인(하위 도메인 포함)인지 */
+export function isBrandOfficialHost(host: string): boolean {
+  const h = host.toLowerCase().replace(/^www\./, "");
+  return BRANDS.some((b) => officialDomainsOf(b.id).some((d) => underDomain(h, d)));
 }

@@ -1,15 +1,138 @@
 import * as cheerio from "cheerio";
+import { isBrandOfficialHost, isCommunity } from "./community";
 import { USER_AGENT } from "./fetch";
 import { fetchWithRetry } from "./http";
+
+/**
+ * 검색 결과 하나의 성격.
+ * - "press": 언론 보도 (없으면 이것으로 본다: Google·Bing·네이버 뉴스, 언론사 RSS)
+ * - "ugc": 블로그·카페 등 이용자가 쓴 글. 언론 합의의 출처로 세지 않고 단서로만 쓴다
+ * - "web": 성격을 아직 모르는 웹 문서 (Daum 웹 검색). combineNews가 언론사 도메인이면 press, 아니면 ugc로 정한다
+ */
+export type NewsKind = "press" | "ugc" | "web";
 
 export interface NewsItem {
   title: string;
   /** 요약(있을 때). 제목과 함께 날짜를 찾는 데 쓴다 */
   description: string;
   link: string;
+  /** 언론사 도메인. 블로그·카페는 "도메인/블로그·카페 이름" (서로 다른 블로그를 따로 센다) */
   publisher: string;
   /** 기사 날짜 (YYYY-MM-DD, KST) */
   date: string;
+  /** 없으면 "press" */
+  kind?: NewsKind;
+  /** 단서 표시용 출처 이름 ("블로그", "카페", "웹", "보도자료") */
+  channel?: string;
+}
+
+/** 이용자 글(블로그·카페·성격 모를 웹 문서): 언론 합의에 세지 않는다 */
+export const isUgcItem = (it: Pick<NewsItem, "kind">) => it.kind === "ugc" || it.kind === "web";
+
+/**
+ * 다른 언론사 기사를 그대로 옮겨 싣는 포털·중계 사이트. 독립된 언론사로 세지 않는다
+ * (예: msn.com이 이데일리 기사를 다시 실으면 같은 보도가 2곳으로 부풀려짐). 하위 도메인 포함.
+ */
+export const AGGREGATOR_DOMAINS = [
+  "msn.com",
+  "news.naver.com",
+  "n.news.naver.com",
+  "v.daum.net",
+  "news.daum.net",
+  "news.nate.com",
+  "zum.com",
+  "news.zum.com",
+  "yahoo.com",
+  "bing.com",
+  "google.com",
+] as const;
+
+/** 언론사 도메인이 포털·중계 사이트인지 (하위 도메인 포함) */
+export function isAggregator(publisher: string): boolean {
+  const h = publisher.trim().toLowerCase().replace(/^www\./, "");
+  return AGGREGATOR_DOMAINS.some((d) => h === d || h.endsWith(`.${d}`));
+}
+
+/**
+ * 기사 여는 방법: 원문 링크는 그냥 열고, Google 뉴스 링크는 스크립트로 원문에 넘겨주므로 브라우저로 연다.
+ * (Bing이 빈 결과를 주는 실행에도 본문을 읽을 수 있게)
+ */
+export function articleOpenMode(link: string): "plain" | "render" | null {
+  try {
+    const h = new URL(link).hostname;
+    if (h === "news.google.com") return "render";
+    if (h.endsWith("news.naver.com")) return null;
+    return "plain";
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 잘 알려진 국내 언론사 도메인 (하위 도메인 포함). Daum 웹 검색 결과 중 이 도메인 글은 언론 보도로 본다.
+ * 여기 없어도 같은 실행에서 Google·Bing·네이버 뉴스·언론사 RSS가 보도한 도메인이면 언론사로 본다 (combineNews).
+ */
+export const PRESS_DOMAINS = [
+  "yna.co.kr", "newsis.com", "news1.kr", "hankyung.com", "mk.co.kr", "chosun.com", "donga.com", "joongang.co.kr",
+  "hani.co.kr", "khan.co.kr", "sedaily.com", "mt.co.kr", "edaily.co.kr", "asiae.co.kr", "heraldcorp.com", "fnnews.com",
+  "etnews.com", "zdnet.co.kr", "ddaily.co.kr", "inews24.com", "etoday.co.kr", "newspim.com", "ajunews.com", "dt.co.kr",
+  "kmib.co.kr", "seoul.co.kr", "segye.com", "munhwa.com", "hankookilbo.com", "nocutnews.co.kr", "sbs.co.kr", "kbs.co.kr",
+  "imbc.com", "ytn.co.kr", "jtbc.co.kr", "mbn.co.kr", "wowtv.co.kr", "sentv.co.kr", "businesspost.co.kr", "dailian.co.kr",
+  "newdaily.co.kr", "ebn.co.kr", "bizwatch.co.kr", "mediapen.com", "newsway.co.kr", "consumernews.co.kr", "fashionbiz.co.kr",
+  "fashionn.com", "ktnews.com", "econovill.com", "thebell.co.kr", "biz.chosun.com", "newswire.co.kr",
+] as const;
+
+/** 비교용 사이트 키: "news.mt.co.kr" → "mt.co.kr", "www.hankyung.com" → "hankyung.com". 블로그·카페("도메인/이름")는 그대로 */
+export function siteKey(publisher: string): string {
+  const p = publisher.trim().toLowerCase();
+  if (p.includes("/")) return p;
+  const labels = p.split(".");
+  const n = /^(co|or|go|ne|re|ac|pe)$/.test(labels[labels.length - 2] ?? "") ? 3 : 2;
+  return labels.slice(-n).join(".");
+}
+
+const underDomain = (host: string, d: string) => host === d || host.endsWith(`.${d}`);
+
+/** 원문 기사 링크인지 (그냥 열 수 있음 = Google 뉴스·포털 중계 링크가 아님) */
+export const isOriginalLink = (link: string) => articleOpenMode(link) === "plain" && !isAggregator(hostOfLink(link));
+
+function hostOfLink(link: string): string {
+  try {
+    return new URL(link).hostname.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+}
+
+/** 같은 기사로 볼 만큼 제목이 비슷한지 (기호·공백 무시, 한쪽이 잘린 제목이면 앞부분 일치) */
+export function similarTitle(a: string, b: string): boolean {
+  const k = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+  const x = k(a);
+  const y = k(b);
+  if (!x || !y) return false;
+  if (x === y) return true;
+  const [short, long] = x.length <= y.length ? [x, y] : [y, x];
+  return short.length >= 12 && long.startsWith(short);
+}
+
+/**
+ * 같은 기사(같은 언론사 + 비슷한 제목)는 하나로. 원문 링크가 있는 쪽을 남긴다
+ * (Google 뉴스 링크는 robots.txt가 막아 본문을 열 수 없어서). 요약이 비어 있으면 다른 쪽 요약으로 채운다.
+ */
+export function dedupeNews(items: NewsItem[]): NewsItem[] {
+  const out: NewsItem[] = [];
+  for (const x of items) {
+    const key = siteKey(x.publisher);
+    const j = out.findIndex((o) => siteKey(o.publisher) === key && similarTitle(o.title, x.title));
+    if (j < 0) {
+      out.push(x);
+      continue;
+    }
+    const o = out[j];
+    if (!isOriginalLink(o.link) && isOriginalLink(x.link)) out[j] = { ...x, description: x.description || o.description };
+    else if (!o.description && x.description) out[j] = { ...o, description: x.description };
+  }
+  return out;
 }
 
 /** 검색원별 결과: 건수 또는 실패 사유 */
@@ -46,8 +169,9 @@ export function describeStats(stats: ProviderStat[]): string {
   return [ok.join("·"), failed.length ? `실패: ${failed.join(", ")}` : ""].filter(Boolean).join(", ");
 }
 
-const kstDate = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(d);
-const stripTags = (s: string) =>
+export const kstDate = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(d);
+/** HTML 태그·엔터티를 지운 한 줄 글자 */
+export const stripTags = (s: string) =>
   cheerio
     .load(`<x>${s}</x>`)("x")
     .text()
@@ -195,12 +319,21 @@ export function naverNews(clientId: string, clientSecret: string): NewsSearch {
 }
 
 /**
- * 여러 검색원을 합치고 같은 기사(제목+언론사)는 하나로.
+ * 여러 검색원을 합치고 같은 기사(같은 언론사 + 비슷한 제목)는 하나로 (원문 링크가 있는 쪽을 남김: dedupeNews).
  * 한 검색원이 실패해도 나머지로 계속하되, 실패 사유는 searchDetailed의 stats에 남긴다.
  * 같은 검색어는 이 인스턴스가 사는 동안(= 한 번의 실행) 한 번만 요청한다 (성공한 결과만 기억).
+ * 성격 모를 웹 문서(kind "web")는 언론사 도메인(PRESS_DOMAINS + 이번 실행에서 뉴스 검색원이 보도한 도메인)이면 press, 아니면 ugc.
  */
 export function combineNews(sources: NewsSearch[]): NewsSearch {
   const cache = new Map<string, Promise<NewsSearchResult>>();
+  /** 이번 실행에서 뉴스 검색원이 보도한 언론사 (사이트 키) */
+  const pressSites = new Set<string>(PRESS_DOMAINS.map(siteKey));
+  const isPress = (publisher: string) => {
+    const h = publisher.toLowerCase().replace(/^www\./, "");
+    // 브랜드 공식몰·뉴스룸 글은 언론 보도가 아니다 (Google 뉴스에 뉴스룸이 실려도). 공식 링크로 따로 연다
+    if (h.includes("/") || isBrandOfficialHost(h)) return false;
+    return pressSites.has(siteKey(h)) || PRESS_DOMAINS.some((d) => underDomain(h, d));
+  };
   const run = async (query: string): Promise<NewsSearchResult> => {
     const results = await Promise.allSettled(sources.map((s) => s.search(query)));
     const stats: ProviderStat[] = results.map((r, i) => {
@@ -211,16 +344,14 @@ export function combineNews(sources: NewsSearch[]): NewsSearch {
     });
     const ok = results.filter((r): r is PromiseFulfilledResult<NewsItem[]> => r.status === "fulfilled");
     if (!ok.length) throw (results[0] as PromiseRejectedResult).reason;
-    const seen = new Set<string>();
-    const items = ok
-      .flatMap((r) => r.value)
-      .filter((x) => {
-        const key = `${x.publisher}|${x.title}`;
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      });
-    return { items, stats };
+    const all = ok.flatMap((r) => r.value);
+    for (const x of all) {
+      if ((x.kind ?? "press") !== "press" || !x.publisher || x.publisher.includes("/")) continue;
+      if (isAggregator(x.publisher) || isCommunity(x.publisher)) continue;
+      pressSites.add(siteKey(x.publisher));
+    }
+    const resolved = all.map((x): NewsItem => (x.kind === "web" ? { ...x, kind: isPress(x.publisher) && !isCommunity(x.publisher) ? "press" : "ugc" } : x));
+    return { items: dedupeNews(resolved), stats };
   };
   const searchDetailed = (query: string) => {
     let p = cache.get(query);

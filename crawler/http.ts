@@ -10,6 +10,11 @@ export const JITTER_MS = 1000;
 export const RETRY_AFTER_CAP_S = 15;
 /** 같은 호스트로 가는 요청 사이 최소 간격 */
 export const HOST_GAP_MS = 1500;
+/**
+ * 호출 한도가 정해진 공식 API는 간격을 짧게 (웹 페이지가 아니라 키로 쓰는 검색 API라 사이트에 부담을 주지 않음).
+ * 여기 없는 호스트는 HOST_GAP_MS
+ */
+export const HOST_GAP_OVERRIDES: Record<string, number> = { "dapi.kakao.com": 300 };
 
 const realSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 let sleepImpl: (ms: number) => Promise<void> = realSleep;
@@ -30,7 +35,7 @@ export const resetHostClock = () => lastRequestAt.clear();
 /** 같은 호스트에는 HOST_GAP_MS 간격을 두고 요청한다 (동시 호출도 줄을 세운다) */
 export async function politeWait(host: string): Promise<void> {
   const now = nowImpl();
-  const slot = Math.max(now, (lastRequestAt.get(host) ?? -Infinity) + HOST_GAP_MS);
+  const slot = Math.max(now, (lastRequestAt.get(host) ?? -Infinity) + (HOST_GAP_OVERRIDES[host] ?? HOST_GAP_MS));
   lastRequestAt.set(host, slot);
   if (slot > now) await sleepImpl(slot - now);
 }

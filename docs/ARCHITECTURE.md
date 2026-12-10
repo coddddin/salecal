@@ -47,7 +47,17 @@ GitHub Actions (.github/workflows/crawl.yml, 매일 09·18시 KST)
   └ pnpm crawl → crawler/index.ts → crawler/pipeline.ts
        ① sources 확인
           · 공지 페이지(page): robots.txt 준수, 내용 해시로 변화 감지, 필요하면 브라우저로 열기(render)
-          · 뉴스 검색(news): Google 뉴스 RSS (+ 네이버 검색 API 키가 있으면 함께)
+          · 뉴스 검색(news): 검색원을 합쳐서 씀 (crawler/news.ts combineNews)
+              - Google 뉴스 RSS(제목만, 링크는 robots.txt 차단) · Bing 뉴스 RSS(원문 링크)
+              - 언론사 RSS(crawler/feeds.ts PUBLISHER_FEEDS): 경제·산업 섹션 + 보도자료(뉴스와이어). 실행당 한 번 받아 검색어·브랜드 별칭으로 거름.
+                피드별 글 수·오류는 last-run.json "feeds" (verified:false 피드는 첫 실행에서 확인, 틀리면 enabled:false)
+              - Daum 검색 API(crawler/daum.ts, KAKAO_REST_API_KEY 있을 때): 웹문서·블로그·카페, 원문 주소·작성 시각
+              - (네이버 검색 API 구 키가 있으면 함께)
+              - 같은 기사(같은 언론사 + 비슷한 제목)는 원문 링크가 있는 쪽을 남김 (Google 링크 대신)
+              - 결과 성격(NewsItem.kind): press = 언론 보도, ugc = 블로그·카페 글. Daum 웹문서는 언론사 도메인
+                (PRESS_DOMAINS + 이번 실행에서 뉴스 검색원이 보도한 도메인, 브랜드 공식 도메인 제외)이면 press, 아니면 ugc
+              - ugc는 언론 합의에 세지 않고 커뮤니티 단서로 넘김: 서로 다른 블로그·카페 2곳 이상 → 승인 대기,
+                글 주소·글 속 링크가 공식몰 행사 페이지면 열어서 공식 근거. 보도자료 배포 사이트는 언론사 한 곳으로만 셈
               - 최근 30일 기사, 제목·요약에 검색어가 있는 것만
               - "내달 1~7일", "1일부터 7일까지"는 기사 날짜 기준으로 해석
               - 서로 다른 언론사(도메인) 2곳 이상이 같은 기간 → 자동 등록, 아니면 승인 대기
@@ -74,7 +84,7 @@ GitHub Actions (.github/workflows/crawl.yml, 매일 09·18시 KST)
 
 안전장치: 사용자 요청 주소는 DNS로 공인 IP인지 확인하고 리디렉션마다 다시 검사(crawler/net-guard.ts), 본문 3MB 제한, 사용자 요청은 브라우저로 열지 않음.
 
-비밀값 (GitHub Secrets): `FIREBASE_SERVICE_ACCOUNT` (필수), `NAVER_CLIENT_ID`·`NAVER_CLIENT_SECRET` (선택).
+비밀값 (GitHub Secrets): `FIREBASE_SERVICE_ACCOUNT` (필수), `KAKAO_REST_API_KEY` (선택, Daum 검색), `NAVER_CLIENT_ID`·`NAVER_CLIENT_SECRET` (선택).
 웹 설정은 `.env.local` (커밋하지 않음).
 
 ## 로드맵

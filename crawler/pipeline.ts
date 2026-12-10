@@ -25,8 +25,7 @@ import {
 } from "./community";
 import type { Fetcher } from "./fetch";
 import { articleSnippets, countLinks, findEventLinks, findLinksByText, htmlToText, publishedDate } from "./html";
-import { parseFeed, type NewsItem } from "./news";
-import { describeStats, type NewsSearch } from "./news";
+import { articleOpenMode, describeStats, isAggregator, isUgcItem, parseFeed, type NewsItem, type NewsSearch } from "./news";
 import type { HistoryEntry } from "../src/data/history/types";
 import { predictEvents } from "./patterns";
 import type { Store } from "./store";
@@ -63,34 +62,18 @@ export const COMMUNITY_MAX_POSTS_OPENED = 3;
 /** 커뮤니티: 글 속 공식몰 행사 페이지를 여는 수 (게시판 하나당 / 실행 전체) */
 export const COMMUNITY_MAX_OFFICIAL_PER_SOURCE = 2;
 export const COMMUNITY_MAX_OFFICIAL_PER_RUN = 8;
-/** 커뮤니티 단서만으로 승인 대기에 올리려면 필요한 서로 다른 글 수 */
+/**
+ * 검색 결과의 블로그·카페 글(UGC): 글 속 공식몰 행사 링크를 보려고 여는 글 수 (실행 전체).
+ * 카페 글은 로그인이 필요한 곳이 많아 열지 않는다 (우회하지 않음)
+ */
+export const UGC_MAX_POSTS_OPENED_PER_RUN = 6;
+/** 커뮤니티 단서만으로 승인 대기에 올리려면 필요한 서로 다른 글 수 (블로그·카페는 서로 다른 블로그·카페 수) */
 export const COMMUNITY_MIN_POSTS = 2;
 /** 커뮤니티 글 제목에서 뽑은 이름은 이런 말로 끝나야 행사로 본다 (상품 하나의 "특가"·"할인"은 제외) */
 const COMMUNITY_EVENT_NAME = /(세일|페스타|페스티벌|페스티발|축제|위크|데이|블프|블랙\s*프라이데이|대전|십일절|sale|week|day|festa|festival)$/i;
 
-/**
- * 다른 언론사 기사를 그대로 옮겨 싣는 포털·중계 사이트. 독립된 언론사로 세지 않는다
- * (예: msn.com이 이데일리 기사를 다시 실으면 같은 보도가 2곳으로 부풀려짐). 하위 도메인 포함.
- */
-export const AGGREGATOR_DOMAINS = [
-  "msn.com",
-  "news.naver.com",
-  "n.news.naver.com",
-  "v.daum.net",
-  "news.daum.net",
-  "news.nate.com",
-  "zum.com",
-  "news.zum.com",
-  "yahoo.com",
-  "bing.com",
-  "google.com",
-] as const;
-
-/** 언론사 도메인이 포털·중계 사이트인지 (하위 도메인 포함) */
-export function isAggregator(publisher: string): boolean {
-  const h = publisher.trim().toLowerCase().replace(/^www\./, "");
-  return AGGREGATOR_DOMAINS.some((d) => h === d || h.endsWith(`.${d}`));
-}
+// 포털·중계 사이트 판별과 기사 여는 방법은 news.ts에 있다 (검색원 합치기에서도 쓰므로)
+export { AGGREGATOR_DOMAINS, articleOpenMode, isAggregator } from "./news";
 
 /**
  * 일정의 근거. 예전 일정은 basis가 없으므로, 자동 등록 + 요약이 "[언론사, …] 기사 제목" 형식이면 뉴스 근거로 본다.
@@ -209,6 +192,8 @@ interface CommunitySignal {
   ranges: { start: string; end: string }[];
   /** 글 속 공식몰 행사 페이지에서 읽은 기간 (공식 근거) */
   official: { x: Extracted; url: string }[];
+  /** 글쓴 곳 (블로그·카페는 "도메인/이름"). 같은 곳의 글 여러 개는 한 건으로 센다. 없으면 글 주소로 센다 */
+  author?: string;
 }
 
 /** 반복 제안: 시작일(매월 며칠)이 이 일 수 안쪽으로 모이면 같은 주기로 본다 */
@@ -278,21 +263,6 @@ export function clusterRanges<T>(groups: RangeGroup<T>[]): RangeGroup<T>[] {
     .sort((a, b) => b.publishers.size - a.publishers.size || a.start.localeCompare(b.start));
 }
 
-/**
- * 기사 여는 방법: 원문 링크는 그냥 열고, Google 뉴스 링크는 스크립트로 원문에 넘겨주므로 브라우저로 연다.
- * (Bing이 빈 결과를 주는 실행에도 본문을 읽을 수 있게)
- */
-export function articleOpenMode(link: string): "plain" | "render" | null {
-  try {
-    const h = new URL(link).hostname;
-    if (h === "news.google.com") return "render";
-    if (h.endsWith("news.naver.com")) return null;
-    return "plain";
-  } catch {
-    return null;
-  }
-}
-
 const sha = (s: string) => createHash("sha256").update(s).digest("hex").slice(0, 16);
 const norm = (s: string) => s.replace(/\s+/g, "").toLowerCase();
 const hostOf = (url: string) => {
@@ -331,9 +301,12 @@ export async function runCrawl(store: Store, deps: Deps, opts: {
   const discoverEvidence: { src: Source; stats: string; names: Map<string, DiscoveredName> }[] = [];
 
   /** 커뮤니티 단서 (게시판별로 모으고 decideCommunity에서 브랜드+행사별로 판정) */
-  const communityEvidence: { src: Source; stats: string; signals: CommunitySignal[] }[] = [];
+  /** viaSearch: 뉴스·새 행사 찾기 검색 결과의 블로그·카페 글 (그 감시 대상의 진단은 뉴스 쪽에서 쓴다) */
+  const communityEvidence: { src: Source; stats: string; signals: CommunitySignal[]; viaSearch?: boolean }[] = [];
   /** 이번 실행에서 쓴 요청 수 (실행 전체 상한용) */
-  const budget = { discoverFollow: 0, discoverRendered: 0, discoverSearch: 0, communityOfficial: 0 };
+  const budget = { discoverFollow: 0, discoverRendered: 0, discoverSearch: 0, communityOfficial: 0, ugcPosts: 0 };
+  /** 블로그 글에서 꺼낸 링크 (같은 글을 다시 열지 않도록) */
+  const ugcLinks = new Map<string, string[]>();
   const officialSeen = new Set<string>();
   const knownPatterns = await store.allPatterns();
 
@@ -611,12 +584,17 @@ export async function runCrawl(store: Store, deps: Deps, opts: {
       }
       const relayed = all.filter((it) => isAggregator(it.publisher)).length;
       // 커뮤니티 글은 단서일 뿐 언론 보도가 아니므로 합의의 출처로 세지 않는다 (커뮤니티 감시 대상이 따로 본다)
-      const fromCommunity = all.filter((it) => !isAggregator(it.publisher) && isCommunity(it.publisher)).length;
+      const fromCommunity = all.filter((it) => !isAggregator(it.publisher) && !isUgcItem(it) && isCommunity(it.publisher)).length;
+      // 블로그·카페 글도 합의에 세지 않고 커뮤니티 단서로 넘긴다
+      const ugc = all.filter((it) => !isAggregator(it.publisher) && isUgcItem(it));
       const items = all.filter((it) => {
-        if (isAggregator(it.publisher) || isCommunity(it.publisher)) return false;
+        if (isAggregator(it.publisher) || isCommunity(it.publisher) || isUgcItem(it)) return false;
         const age = diffDays(it.date, today);
         return age >= 0 && age <= NEWS_MAX_AGE_DAYS && norm(`${it.title} ${it.description}`).includes(norm(query));
       });
+      const ugcStats = await collectUgc(src, ugc, (it) =>
+        norm(`${it.title} ${it.description}`).includes(norm(query)) ? [{ brandId: src.brandId, name: eventNameOf(src) }] : [],
+      );
 
       const groups = new Map<string, NewsGroup>();
       const ended = new Set<string>();
@@ -661,6 +639,7 @@ export async function runCrawl(store: Store, deps: Deps, opts: {
         (providers ? `(${providers})` : "") +
         (relayed ? ` (중계 사이트 ${relayed}건 제외)` : "") +
         (fromCommunity ? ` (커뮤니티 ${fromCommunity}건 제외)` : "") +
+        ugcStats +
         ` → 최근·검색어 일치 ${items.length}건` +
         (articlesRead ? ` (본문 ${articlesRead}건 열람${rendered ? `, 그중 Google 링크 ${rendered}건 브라우저` : ""})` : "") +
         ` → 기간 ${groups.size}개` +
@@ -869,9 +848,11 @@ export async function runCrawl(store: Store, deps: Deps, opts: {
         all = await deps.news.search(query);
       }
       const relayed = all.filter((it) => isAggregator(it.publisher)).length;
-      const fromCommunity = all.filter((it) => !isAggregator(it.publisher) && isCommunity(it.publisher)).length;
+      const fromCommunity = all.filter((it) => !isAggregator(it.publisher) && !isUgcItem(it) && isCommunity(it.publisher)).length;
+      const ugc = all.filter((it) => !isAggregator(it.publisher) && isUgcItem(it));
+      const ugcStats = await collectUgc(src, ugc, (it) => matchCommunityPost(`${it.title} ${it.description}`).filter((m) => m.brandId === src.brandId));
       const items = all.filter((it) => {
-        if (isAggregator(it.publisher) || isCommunity(it.publisher)) return false;
+        if (isAggregator(it.publisher) || isCommunity(it.publisher) || isUgcItem(it)) return false;
         const age = diffDays(it.date, today);
         const hay = norm(`${it.title} ${it.description}`);
         return age >= 0 && age <= NEWS_MAX_AGE_DAYS && aliases.some((a) => hay.includes(norm(a)));
@@ -970,7 +951,7 @@ export async function runCrawl(store: Store, deps: Deps, opts: {
           try {
             const extra = await deps.news.search(norm(label).includes(norm(aliases[0])) ? label : `${aliases[0]} ${label}`);
             for (const x of extra) {
-              if (isAggregator(x.publisher) || isCommunity(x.publisher) || d.mentions.some((m) => m.link === x.link)) continue;
+              if (isAggregator(x.publisher) || isCommunity(x.publisher) || isUgcItem(x) || d.mentions.some((m) => m.link === x.link)) continue;
               const age = diffDays(x.date, today);
               const hay = norm(`${x.title} ${x.description}`);
               if (age < 0 || age > NEWS_MAX_AGE_DAYS || !queries.some((q) => hay.includes(norm(q)))) continue;
@@ -1024,6 +1005,7 @@ export async function runCrawl(store: Store, deps: Deps, opts: {
         (providers ? `(${providers})` : "") +
         (relayed ? ` (중계 사이트 ${relayed}건 제외)` : "") +
         (fromCommunity ? ` (커뮤니티 ${fromCommunity}건 제외)` : "") +
+        ugcStats +
         ` → 브랜드 언급 ${items.length}건` +
         (articlesRead ? ` (본문 ${articlesRead}건 열람${rendered ? `, 그중 Google 링크 ${rendered}건 브라우저` : ""})` : "") +
         ` → 행사 이름 ${names.size}개` +
@@ -1261,30 +1243,9 @@ export async function runCrawl(store: Store, deps: Deps, opts: {
           }
         }
         for (const sig of s) {
-          for (const u of [...new Set(links)].filter((l) => isOfficialEventLink(l, sig.brandId))) {
-            if (officialOpened >= COMMUNITY_MAX_OFFICIAL_PER_SOURCE || budget.communityOfficial >= COMMUNITY_MAX_OFFICIAL_PER_RUN) break;
-            if (officialSeen.has(u)) continue;
-            officialSeen.add(u);
-            try {
-              if (!(await deps.fetcher.allowed(u))) continue;
-              officialOpened++;
-              budget.communityOfficial++;
-              const found = extractEvents(htmlToText(await deps.fetcher.get(u)), today).filter(
-                (x) => !x.cancelled && x.end >= today && diffDays(x.start, x.end) <= 60,
-              );
-              // 페이지에 여러 행사가 있으면 이 행사 이름이 나온 기간만. 기간이 하나뿐이고 세일 말이 있으면 그것
-              const variants = nameSearchVariants([sig.name]).map(norm);
-              const has = (s: string) => variants.some((v) => norm(s).includes(v));
-              const named = found.filter((x) => has(`${x.title} ${x.snippet}`));
-              // 이름이 제목(윗줄)으로만 걸린 기간이 여럿이면 날짜 줄에 이름이 있는 것, 없으면 페이지 첫 기간만 (보통 본행사 기간)
-              const ownLine = named.filter((x) => has(x.snippet));
-              const picked = ownLine.length ? ownLine : named.length ? named.slice(0, 1) : found.length === 1 && found[0].hasKeyword ? found : [];
-              for (const x of picked) sig.official.push({ x: { ...x, title: sig.name, hasKeyword: true }, url: u });
-              if (picked.length) officialDated++;
-            } catch {
-              // 공식 페이지 하나 못 여는 건 무시
-            }
-          }
+          const r = await readOfficialLinks(sig, links, COMMUNITY_MAX_OFFICIAL_PER_SOURCE - officialOpened);
+          officialOpened += r.opened;
+          officialDated += r.dated;
         }
       }
 
@@ -1305,6 +1266,110 @@ export async function runCrawl(store: Store, deps: Deps, opts: {
     } catch (err) {
       return fail(src, err);
     }
+  }
+
+  /**
+   * 단서 글 속 링크 중 그 브랜드 공식몰 행사 페이지를 열어 기간을 읽는다 (sig.official에 공식 근거로 담는다).
+   * limit: 이 감시 대상에서 더 열 수 있는 수. 실행 전체 상한은 COMMUNITY_MAX_OFFICIAL_PER_RUN
+   */
+  async function readOfficialLinks(sig: CommunitySignal, links: string[], limit: number): Promise<{ opened: number; dated: number }> {
+    let opened = 0;
+    let dated = 0;
+    for (const u of [...new Set(links)].filter((l) => isOfficialEventLink(l, sig.brandId))) {
+      if (opened >= limit || budget.communityOfficial >= COMMUNITY_MAX_OFFICIAL_PER_RUN) break;
+      if (officialSeen.has(u)) continue;
+      officialSeen.add(u);
+      try {
+        if (!(await deps.fetcher.allowed(u))) continue;
+        opened++;
+        budget.communityOfficial++;
+        const found = extractEvents(htmlToText(await deps.fetcher.get(u)), today).filter(
+          (x) => !x.cancelled && x.end >= today && diffDays(x.start, x.end) <= 60,
+        );
+        // 페이지에 여러 행사가 있으면 이 행사 이름이 나온 기간만. 기간이 하나뿐이고 세일 말이 있으면 그것
+        const variants = nameSearchVariants([sig.name]).map(norm);
+        const has = (s: string) => variants.some((v) => norm(s).includes(v));
+        const named = found.filter((x) => has(`${x.title} ${x.snippet}`));
+        // 이름이 제목(윗줄)으로만 걸린 기간이 여럿이면 날짜 줄에 이름이 있는 것, 없으면 페이지 첫 기간만 (보통 본행사 기간)
+        const ownLine = named.filter((x) => has(x.snippet));
+        const picked = ownLine.length ? ownLine : named.length ? named.slice(0, 1) : found.length === 1 && found[0].hasKeyword ? found : [];
+        for (const x of picked) sig.official.push({ x: { ...x, title: sig.name, hasKeyword: true }, url: u });
+        if (picked.length) dated++;
+      } catch {
+        // 공식 페이지 하나 못 여는 건 무시
+      }
+    }
+    return { opened, dated };
+  }
+
+  /**
+   * 검색 결과의 블로그·카페 글(UGC)을 커뮤니티 단서로 넘긴다 (판정은 decideCommunity). 언론 합의에는 세지 않는다.
+   * - 제목·요약·주소·날짜만 쓴다. 본문은 저장하지 않는다
+   * - 30일 넘은 글, 지난 행사·결과 글(PAST_REF)은 버린다
+   * - 글 주소 자체가 브랜드 공식몰 행사 페이지면(웹 검색 결과) 열어서 기간을 읽는다 (공식 근거)
+   * - 블로그·웹 글은 실행 전체 UGC_MAX_POSTS_OPENED_PER_RUN개까지 열어 글 속 공식몰 행사 링크만 꺼낸다 (카페는 열지 않음)
+   * match: 글 하나 → 브랜드·행사 이름 (없으면 단서 아님). 진단 문구를 돌려준다
+   */
+  async function collectUgc(src: Source, ugc: NewsItem[], match: (it: NewsItem) => { brandId: string; name: string }[]): Promise<string> {
+    if (!ugc.length) return "";
+    const signals: CommunitySignal[] = [];
+    let opened = 0;
+    let officialOpened = 0;
+    let officialDated = 0;
+    for (const it of ugc) {
+      const age = diffDays(it.date, today);
+      if (age < -1 || age > COMMUNITY_MAX_AGE_DAYS || PAST_REF.test(it.title)) continue;
+      const found = match(it);
+      if (!found.length) continue;
+      const ranges = extractEvents(`${it.title}\n${it.description}`, today, { refDate: it.date })
+        .filter((x) => !x.cancelled && x.end >= today && diffDays(x.start, x.end) <= 60)
+        .map((x) => ({ start: x.start, end: x.end }));
+      const sigs: CommunitySignal[] = found.map((m) => ({
+        src,
+        site: it.channel ?? "웹",
+        brandId: m.brandId,
+        name: m.name,
+        link: it.link,
+        title: it.title.slice(0, 120),
+        date: it.date,
+        ranges,
+        official: [],
+        author: it.publisher,
+      }));
+      signals.push(...sigs);
+      let links = ugcLinks.get(it.link);
+      if (!links) {
+        links = [it.link];
+        const selfOfficial = sigs.some((sig) => isOfficialEventLink(it.link, sig.brandId));
+        if (!selfOfficial && it.channel !== "카페" && budget.ugcPosts < UGC_MAX_POSTS_OPENED_PER_RUN) {
+          try {
+            if (await deps.fetcher.allowed(it.link)) {
+              budget.ugcPosts++;
+              opened++;
+              const html = await deps.fetcher.get(it.link);
+              // 글에서는 링크만 꺼내고 본문은 버린다
+              if (!isChallengePage(html)) links = [it.link, ...postOutboundLinks(html, it.link)];
+            }
+          } catch {
+            // 글 하나 못 여는 건 무시
+          }
+        }
+        ugcLinks.set(it.link, links);
+      }
+      for (const sig of sigs) {
+        const r = await readOfficialLinks(sig, links, COMMUNITY_MAX_OFFICIAL_PER_SOURCE - officialOpened);
+        officialOpened += r.opened;
+        officialDated += r.dated;
+      }
+    }
+    if (signals.length) communityEvidence.push({ src, stats: "", signals, viaSearch: true });
+    return (
+      ` (블로그·카페 ${ugc.length}건 단서` +
+      (signals.length ? ` → 일치 ${new Set(signals.map((x) => x.link)).size}건` : "") +
+      (opened ? `, 글 ${opened}개 열어 링크 확인` : "") +
+      (officialOpened ? `, 공식몰 링크 ${officialOpened}건 열람 (기간 찾음 ${officialDated}건)` : "") +
+      ")"
+    );
   }
 
   /** 커뮤니티 글 제목 → 브랜드·행사 이름 (제목에 브랜드 이름이 있어야 함) */
@@ -1363,7 +1428,8 @@ export async function runCrawl(store: Store, deps: Deps, opts: {
         const knownName = matchKnownName(canon, knownNamesOf(brandId), aliases);
         const name = knownName ?? mostFrequent(members.map((m) => m.name)) ?? members[0].name;
         const same = (title: string) => nameKey(title) === nameKey(name) || sameAsKnown(canon, title, aliases) || sameAsKnown(title, name, aliases);
-        const posts = [...new Map(members.map((m) => [m.link, m])).values()];
+        // 같은 글, 같은 블로그·카페의 글 여러 개는 한 건으로 센다
+        const posts = [...new Map([...new Map(members.map((m) => [m.link, m])).values()].map((m) => [m.author ?? m.link, m])).values()];
         const bySite = new Map<string, number>();
         for (const p of posts) bySite.set(p.site, (bySite.get(p.site) ?? 0) + 1);
         const reason = `커뮤니티 단서 · ${[...bySite].map(([s, n]) => `${s} ${n}건`).join(", ")}`;
@@ -1396,7 +1462,7 @@ export async function runCrawl(store: Store, deps: Deps, opts: {
             .reduce((m, { start, end, p }) => {
               const k = `${start}|${end}`;
               const g = m.get(k) ?? { start, end, publishers: new Set<string>(), first: p };
-              g.publishers.add(p.link);
+              g.publishers.add(p.author ?? p.link);
               return m.set(k, g);
             }, new Map<string, RangeGroup<CommunitySignal>>())
             .values()],
@@ -1465,7 +1531,9 @@ export async function runCrawl(store: Store, deps: Deps, opts: {
       (knownN ? ` · 기존 일정 ${knownN}` : "") +
       (weakN ? ` · 글 1건뿐 ${weakN}` : "") +
       (undatedN ? ` · 날짜 없음 ${undatedN}` : "");
-    for (const ev of communityEvidence) await store.updateSource(ev.src.id, { lastChangedAt: now, lastResult: `${ev.stats}${verdict}` });
+    for (const ev of communityEvidence) {
+      if (!ev.viaSearch) await store.updateSource(ev.src.id, { lastChangedAt: now, lastResult: `${ev.stats}${verdict}` });
+    }
   }
 
   /**
