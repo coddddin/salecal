@@ -8,6 +8,7 @@ import type { CategoryId } from "@/data/types";
 import { cn } from "@/lib/utils";
 import { AlertsButton } from "./alerts-panel";
 import { catVar } from "./shared";
+import { SaleReportButton } from "./sale-report";
 import { SiteRequestButton } from "./site-request";
 
 export interface FilterState {
@@ -126,7 +127,7 @@ export function Filters({
         </label>
       </section>
 
-      <div className="grid grid-cols-3 gap-1.5 px-2">
+      <div className="grid grid-cols-2 gap-1.5 px-2">
         <a
           href={`/api/calendar.ics${icsQuery}`}
           className="flex flex-col items-center justify-center gap-1 rounded-xl border bg-surface px-1 py-2.5 text-center text-[11px] leading-tight text-muted transition hover:border-accent hover:text-foreground"
@@ -137,6 +138,7 @@ export function Filters({
         </a>
         <AlertsButton />
         <SiteRequestButton />
+        <SaleReportButton compact />
       </div>
     </div>
   );

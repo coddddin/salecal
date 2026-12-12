@@ -98,6 +98,11 @@ export function basisOf(e: SaleEvent): SaleEvent["basis"] {
   return e.summary?.startsWith("[") ? "news" : "page";
 }
 
+/** 뉴스가 기존 일정을 뒷받침할 때의 근거: 공식 공지(page)는 지키고, 이용자 제보(report)는 뉴스 근거로 올린다 */
+export function newsTouchBasis(e: SaleEvent): "news" | "page" {
+  return basisOf(e) === "page" ? "page" : "news";
+}
+
 /** 뉴스 합의로 자동 등록된 일정 (스스로 고치거나 숨길 수 있는 대상) */
 export const isNewsBased = (e: SaleEvent) => e.origin === "auto" && basisOf(e) === "news";
 
@@ -368,6 +373,7 @@ export async function runCrawl(store: Store, deps: Deps, opts: {
   const ugcLinks = new Map<string, string[]>();
   const officialSeen = new Set<string>();
   const knownPatterns = await store.allPatterns();
+  const reportedNames = (await store.approvedReportNames?.()) ?? [];
 
   // 1) 감시 대상 확인 (공지 페이지, 뉴스 검색, 새 행사 찾기, 커뮤니티)
   const activeSources = await store.sources();
@@ -465,6 +471,8 @@ export async function runCrawl(store: Store, deps: Deps, opts: {
       ...knownPatterns.filter((p) => p.brandId === brandId).map((p) => p.title),
       ...activeSources.filter((s) => s.brandId === brandId && s.kind !== "discover" && s.kind !== "community").map(eventNameOf),
       ...events.filter((e) => e.brandId === brandId && !e.sample).map((e) => e.title),
+      // 승인된 이용자 제보 (일정이 지워지거나 이름이 바뀌어도 다음 수집에서 같은 행사로 알아보도록)
+      ...reportedNames.filter((r) => r.brandId === brandId).map((r) => r.title),
     ];
     return [...new Set(list.map((x) => x.trim()).filter((x) => x.length >= 2))];
   }
@@ -518,7 +526,7 @@ export async function runCrawl(store: Store, deps: Deps, opts: {
       const e = events.find((ev) => ev.id === d.eventId)!;
       // 공식 페이지 확인은 근거를 "page"로 올리고, 뉴스 확인은 기존 근거를 지키며 기사 날짜만 갱신
       const patch: Partial<SaleEvent> =
-        basis === "page" ? { verifiedAt: now, ...(src.official ? { basis } : {}) } : { verifiedAt: now, basis: basisOf(e) ?? "news", ...dated };
+        basis === "page" ? { verifiedAt: now, ...(src.official ? { basis } : {}) } : { verifiedAt: now, basis: newsTouchBasis(e), ...dated };
       if (x.discount && canSetDiscount(e) && e.discount !== x.discount) patch.discount = x.discount;
       await store.updateEvent(d.eventId, patch);
       Object.assign(e, patch);

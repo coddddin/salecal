@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Bell, ExternalLink } from "lucide-react";
 import { StatusPill, TimingLabel } from "@/components/calendar/event-card";
+import { SaleReportButton } from "@/components/calendar/sale-report";
 import { brandAccents, catVar } from "@/components/calendar/shared";
 import { Button } from "@/components/ui/button";
 import { CATEGORY_LABEL } from "@/data/brands";
@@ -190,6 +191,10 @@ export default async function BrandPage({ params }: PageProps<"/brand/[id]">) {
             ))}
           </ul>
         )}
+        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-dashed p-3">
+          <p className="min-w-0 flex-1 text-sm text-muted">여기 없는 {brand.name} 세일을 알고 있나요?</p>
+          <SaleReportButton brand={{ id: brand.id, name: brand.name }} />
+        </div>
       </section>
 
       {history.length > 0 && (

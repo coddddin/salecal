@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { CandidatesTab } from "@/components/admin/candidates-tab";
 import { DiagnosticsTab, type RunInfo } from "@/components/admin/diagnostics-tab";
 import { EventsTab } from "@/components/admin/events-tab";
+import { ReportsTab } from "@/components/admin/reports-tab";
 import { RequestsTab } from "@/components/admin/requests-tab";
 import { SourcesTab } from "@/components/admin/sources-tab";
 import { BrandsProvider } from "@/components/brands-context";
@@ -74,7 +75,7 @@ function NotAdmin({ uid }: { uid: string }) {
 }
 
 
-type Tab = "events" | "candidates" | "sources" | "diagnostics" | "requests";
+type Tab = "events" | "candidates" | "reports" | "sources" | "diagnostics" | "requests";
 
 type LastRun = RunInfo;
 
@@ -85,6 +86,8 @@ function AdminShell() {
   const [pending, setPending] = useState<number | null>(null);
   const [lastRun, setLastRun] = useState<LastRun | null>(null);
   const onCount = useCallback((n: number) => setPending(n), []);
+  const [reportsPending, setReportsPending] = useState<number | null>(null);
+  const onReportCount = useCallback((n: number) => setReportsPending(n), []);
 
   useEffect(() => {
     let alive = true;
@@ -107,6 +110,7 @@ function AdminShell() {
   const tabs: [Tab, string][] = [
     ["events", "일정"],
     ["candidates", `승인 대기${pending ? ` ${pending}` : ""}`],
+    ["reports", `제보${reportsPending ? ` ${reportsPending}` : ""}`],
     ["sources", "감시 사이트"],
     ["diagnostics", "수집 진단"],
     ["requests", "사이트 요청"],
@@ -139,6 +143,7 @@ function AdminShell() {
       </nav>
       {tab === "events" && <EventsTab />}
       {tab === "candidates" && <CandidatesTab onCount={onCount} />}
+      {tab === "reports" && <ReportsTab onCount={onReportCount} />}
       {tab === "sources" && <SourcesTab />}
       {tab === "diagnostics" && <DiagnosticsTab lastRun={lastRun} />}
       {tab === "requests" && <RequestsTab />}

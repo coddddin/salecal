@@ -29,6 +29,8 @@ export interface Store {
   /** 이미 적용한 기본값 키 목록 (meta/defaults) */
   appliedDefaults(): Promise<string[]>;
   setAppliedDefaults(keys: string[]): Promise<void>;
+  /** 승인된 이용자 세일 제보의 브랜드·행사 이름 (saleReports, status "approved") */
+  approvedReportNames?(): Promise<{ brandId: string; title: string }[]>;
 }
 
 export class MemoryStore implements Store {
@@ -42,6 +44,7 @@ export class MemoryStore implements Store {
       votes?: Record<string, number>;
       patterns?: Pattern[];
       applied?: string[];
+      reportedNames?: { brandId: string; title: string }[];
     },
   ) {}
   async sources() {
@@ -67,6 +70,9 @@ export class MemoryStore implements Store {
   }
   async setAppliedDefaults(keys: string[]) {
     this.data.applied = keys;
+  }
+  async approvedReportNames() {
+    return this.data.reportedNames ?? [];
   }
   async updateSource(id: string, patch: Partial<Source>) {
     Object.assign(this.data.sources.find((s) => s.id === id)!, patch);

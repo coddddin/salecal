@@ -79,6 +79,7 @@ GitHub Actions (.github/workflows/crawl.yml, 매일 09·18시 KST)
        ③ crawler/patterns.ts: 반복 패턴(patterns) + 작년 확정 일정 → 120일 안의 '예상' 일정 생성
        ④ events/{id}/reports 집계 → 3건 이상 hidden
        ⑤ siteRequests: votes/{uid} 집계(요청자 비공개), 새 요청 시험 수집
+          · saleReports(이용자 세일 제보): 승인된 제보의 행사 이름을 knownNames에 넣고, 뉴스가 뒷받침하면 basis report → news
        ⑥ meta/lastRun 기록, 주 1회 crawler/runs/last-run.json 커밋 (60일 비활성 방지)
 ```
 
@@ -92,6 +93,7 @@ GitHub Actions (.github/workflows/crawl.yml, 매일 09·18시 KST)
 - [x] 월간 달력(여러 날 막대), 목록, 필터, 상세 시트, iCal 피드, 다크/라이트
 - [x] Firebase 연결, Google 로그인, 관리자 일정 관리
 - [x] 자동 수집(GitHub Actions) + 승인 대기 + 감시 사이트 + 사용자 사이트 요청 + 신고
+- [x] 이용자 세일 제보 (`saleReports/{uid}_{KST 날짜}_{1~3}`, 하루 3건은 규칙으로 제한) → 관리자 '제보' 탭에서 승인하면 basis "report" 일정
 - [x] 브랜드 구독 + 알림 (캘린더 피드 + 웹 푸시/PWA: `src/lib/push-plan.ts` → `crawler/notify.ts`)
 - [ ] 규칙으로 못 잡는 공지는 AI 추출 (선택)
 - [ ] 배포 (Vercel 우선, 준비 완료 — 절차는 [DEPLOY.md](DEPLOY.md))

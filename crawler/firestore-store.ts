@@ -49,6 +49,13 @@ export class FirestoreStore implements Store {
     }
     return counts;
   }
+  async approvedReportNames() {
+    const snap = await this.db.collection("saleReports").where("status", "==", "approved").get();
+    return snap.docs.map((d) => {
+      const r = d.data() as { brandId: string; approvedBrandId?: string; title: string };
+      return { brandId: r.approvedBrandId ?? r.brandId, title: r.title };
+    });
+  }
   async addCandidate(c: Candidate) {
     const { id, ...rest } = c;
     try {
