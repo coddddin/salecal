@@ -124,6 +124,26 @@ const launchChromium: BrowserLauncher = async () => {
   const { chromium } = await import("playwright");
   const browser = await chromium.launch();
   const page = await browser.newPage({ userAgent: USER_AGENT, locale: "ko-KR" });
+  // SSRF 방지: 첫 주소와 최종 주소만이 아니라 페이지가 여는 모든 요청(리디렉션 중간 단계, 스크립트의 fetch,
+  // 이미지 등)도 공인 주소인지 확인하고, 내부망(사설 IP·메타데이터 주소 등)으로 가는 요청은 막는다.
+  const checked = new Map<string, Promise<boolean>>();
+  await page.route("**/*", async (route) => {
+    const url = route.request().url();
+    let key: string;
+    try {
+      const u = new URL(url);
+      if (u.protocol === "data:" || u.protocol === "blob:") return route.continue();
+      key = `${u.protocol}//${u.host}`;
+    } catch {
+      return route.abort("blockedbyclient");
+    }
+    let ok = checked.get(key);
+    if (!ok) {
+      ok = assertPublicUrl(url).then(() => true, () => false);
+      checked.set(key, ok);
+    }
+    return (await ok) ? route.continue() : route.abort("blockedbyclient");
+  });
   return { page, close: () => browser.close() };
 };
 

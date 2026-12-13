@@ -433,7 +433,8 @@ export async function runCrawl(store: Store, deps: Deps, opts: {
     const patch: Partial<SaleEvent> = {};
     if ((e.reportCount ?? 0) !== n) patch.reportCount = n;
     if (!hiddenOtherwise) {
-      const hide = n >= HIDE_AT_REPORTS;
+      // 관리자가 이미 확인한 신고는 빼고 센다
+      const hide = n - (e.reportsReviewed ?? 0) >= HIDE_AT_REPORTS;
       if (Boolean(e.hidden) !== hide) {
         patch.hidden = hide;
         patch.hiddenReason = "reports";

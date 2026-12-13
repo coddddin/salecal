@@ -1,7 +1,7 @@
 "use client";
 
 import { collection, deleteDoc, doc, getDocs, getFirestore, updateDoc, writeBatch } from "firebase/firestore";
-import { BadgeCheck, Database, Pencil, Plus, Trash2 } from "lucide-react";
+import { BadgeCheck, Database, Eye, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { refreshEvents } from "@/app/admin/actions";
 import { useBrands } from "@/components/brands-context";
@@ -82,6 +82,13 @@ export function EventsTab() {
   const confirmEvent = (e: SaleEvent) =>
     run(`"${e.title}" 확정 처리`, () => updateDoc(doc(db, "events", e.id), { status: "confirmed", verifiedAt: new Date().toISOString() }));
 
+  // 신고 내용을 확인했는데 일정이 맞으면 다시 보이게 한다. 지금까지의 신고 수를 "확인함"으로 남겨
+  // 수집기가 같은 신고로 다시 숨기지 않게 한다 (새 신고가 기준만큼 더 쌓이면 다시 숨김).
+  const keepVisible = (e: SaleEvent) =>
+    run(`"${e.title}" 다시 보이기`, () =>
+      updateDoc(doc(db, "events", e.id), { hidden: false, reportsReviewed: e.reportCount ?? 0 }),
+    );
+
   const removeEvent = (e: SaleEvent) => {
     if (!confirm(`"${e.title}" 일정을 삭제할까요?`)) return;
     run(`"${e.title}" 삭제`, () => deleteDoc(doc(db, "events", e.id)));
@@ -137,6 +144,11 @@ export function EventsTab() {
                 )}
               </span>
               <span className="flex items-center gap-1">
+                {e.hidden && e.hiddenReason === "reports" && (
+                  <Button variant="outline" size="sm" disabled={busy} onClick={() => keepVisible(e)} title="신고를 확인했는데 일정이 맞으면 다시 보이게">
+                    <Eye /> 다시 보이기
+                  </Button>
+                )}
                 {e.status === "confirmed" ? (
                   <span className="rounded-full bg-live/15 px-2 py-0.5 text-xs font-semibold text-live">확정</span>
                 ) : (
