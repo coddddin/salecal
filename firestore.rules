@@ -49,7 +49,7 @@ service cloud.firestore {
     // url 의 호스트가 host 이거나 www.host 인지 (경로·쿼리는 자유)
     function siteUrlMatchesHost(url, host) {
       // 점을 정규식 글자 그대로로: "a.com" → "a[.]com"
-      let h = host.replace('[.]', '[.]');
+      let h = host.split('[.]').join('[.]');
       return url.matches('https?://(www[.])?' + h + '(/.*)?');
     }
 
