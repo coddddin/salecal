@@ -1,0 +1,51 @@
+name: Firestore 규칙 배포
+
+# main에 firestore.rules가 바뀌어 올라오면 Firebase에 자동으로 배포한다.
+# 사이트(Vercel)는 main에 올라오면 Vercel이 따로 자동 배포한다.
+# 필요한 값: GitHub Secrets의 FIREBASE_SERVICE_ACCOUNT (수집기가 쓰는 것과 같은 서비스 계정 JSON)
+on:
+  push:
+    branches: [main]
+    paths:
+      - "firestore.rules"
+      - "firebase.json"
+      - ".github/workflows/deploy-rules.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-firestore-rules
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: 서비스 계정 준비
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
+            echo "::error::GitHub Secrets에 FIREBASE_SERVICE_ACCOUNT가 없습니다"
+            exit 1
+          fi
+          umask 077
+          key="$RUNNER_TEMP/firebase-sa.json"
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$key"
+          project=$(node -e 'const j=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); if(!j.project_id) process.exit(1); process.stdout.write(j.project_id)' "$key") \
+            || { echo "::error::FIREBASE_SERVICE_ACCOUNT가 올바른 서비스 계정 JSON이 아닙니다"; exit 1; }
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$key" >> "$GITHUB_ENV"
+          echo "FIREBASE_PROJECT=$project" >> "$GITHUB_ENV"
+      # 배포할 때 규칙을 먼저 컴파일하므로, 문법 오류가 있으면 배포하지 않고 실패한다
+      - name: 규칙 배포
+        run: npx --yes firebase-tools@14.27.0 deploy --only firestore:rules --project "$FIREBASE_PROJECT" --non-interactive
+      - name: 서비스 계정 파일 지우기
+        if: always()
+        run: rm -f "$RUNNER_TEMP/firebase-sa.json"

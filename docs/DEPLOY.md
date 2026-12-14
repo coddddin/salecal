@@ -224,13 +224,25 @@ pnpm exec web-push generate-vapid-keys
 | `VAPID_SUBJECT` | Secret (선택) | `mailto:내메일` 등. 없으면 위 사이트 주소 사용 |
 
 ### 4. Firestore 규칙 배포
-푸시 구독은 `users/{uid}/pushSubs`에 저장됩니다. 바뀐 `firestore.rules`를 Firebase 콘솔 → Firestore → 규칙에 붙여 넣고 **게시**하세요.
+푸시 구독은 `users/{uid}/pushSubs`에 저장됩니다. `firestore.rules`는 main에 올라가면 자동으로 배포됩니다 (아래 "Firestore 규칙 자동 배포").
 보낸 기록 `pushLog`는 60일이 지나면 `pnpm notify`가 실행될 때마다 지웁니다 (Firestore TTL은 유료 플랜 전용이라 쓰지 않음).
 
 ### 5. 확인
 1. 사이트 → **내 알림** → 브랜드 하나 구독 → **이 기기로 푸시 알림 → 켜기** → 브라우저 알림 허용.
 2. GitHub → Actions → **세일 일정 수집** → Run workflow. 로그의 "푸시 알림 보내기"에 `sent` 수가 찍힙니다.
    오늘 보낼 알림이 없으면 `planned: 0`이 정상입니다. (`pnpm notify --dry-run`으로 보낼 내용만 확인 가능)
+
+## Firestore 규칙 자동 배포
+
+`firestore.rules`가 바뀐 코드가 `main`에 올라가면 GitHub Actions(**Firestore 규칙 배포**)가 Firebase에 규칙을 배포합니다.
+콘솔에 규칙을 붙여 넣을 필요가 없습니다. 사이트는 지금처럼 Vercel이 따로 배포합니다.
+
+- 수집기가 쓰는 GitHub Secret `FIREBASE_SERVICE_ACCOUNT`를 그대로 씁니다. 배포할 프로젝트도 그 JSON의 `project_id`로 정해집니다.
+- 규칙에 문법 오류가 있으면 배포하지 않고 실패합니다. 이때 운영 중인 규칙은 그대로입니다.
+- 수동으로 다시 배포하려면 **Actions → Firestore 규칙 배포 → Run workflow**.
+- 실패하고 로그에 `403`이나 `PERMISSION_DENIED`가 보이면 서비스 계정에 권한이 없는 것입니다.
+  <https://console.cloud.google.com/iam-admin/iam> 에서 같은 프로젝트를 고르고, 그 서비스 계정(`firebase-adminsdk-…`)에
+  **Firebase Rules Admin** 역할을 추가한 뒤 Run workflow로 다시 돌리세요.
 
 ## 문제 해결
 
