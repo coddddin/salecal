@@ -51,6 +51,20 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         {children}
         <LoginNotice />
         <ServiceWorkerRegister />
+        {/* Vercel Web Analytics (페이지뷰만). 패키지 없이 스크립트 태그로 붙인다.
+            Vercel 대시보드에서 Analytics를 켜야 수집되고, 로컬에서는 스크립트가 없어 건너뛴다.
+            커스텀 이벤트는 Pro 플랜이 필요해 아직 쓰지 않는다. */}
+        {process.env.NODE_ENV === "production" && (
+          <>
+            <script
+              dangerouslySetInnerHTML={{
+                __html:
+                  "window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)}",
+              }}
+            />
+            <script defer src="/_vercel/insights/script.js" />
+          </>
+        )}
       </body>
     </html>
   );
