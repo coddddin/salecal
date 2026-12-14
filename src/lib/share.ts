@@ -38,7 +38,7 @@ export interface ShareContent {
 export function shareContent(e: SaleEvent, brandName: string | undefined, today: string): ShareContent {
   const headline = eventHeadline(e, brandName);
   const parts = [
-    `${rangeLabel(e.start, e.end)} (${timingText(e, today)})`,
+    `${rangeLabel(e.start, e.end, today)} (${timingText(e, today)})`,
     e.discount,
     e.status === "expected" ? "지난 일정으로 본 예상 날짜예요" : undefined,
   ].filter(Boolean);

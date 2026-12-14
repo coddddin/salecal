@@ -11,6 +11,7 @@ import {
   pickNextEvent,
   splitEvents,
 } from "../../src/lib/brand-page";
+import { rangeLabel } from "../../src/lib/dates";
 
 const ev = (id: string, start: string, end: string, extra: Partial<SaleEvent> = {}): SaleEvent => ({
   id,
@@ -95,9 +96,16 @@ test("ddayText", () => {
 });
 
 test("brandDescription: 날짜가 있으면 포함", () => {
-  const d = brandDescription("올리브영", { title: "올영세일", start: "2027-03-01", end: "2027-03-07", expected: true });
+  const d = brandDescription("올리브영", { title: "올영세일", start: "2027-03-01", end: "2027-03-07", expected: true }, "2027-01-10");
   assert.match(d, /올리브영의 다음 세일은 올영세일/);
   assert.match(d, /3\/1\(월\)/);
   assert.match(d, /예상/);
-  assert.match(brandDescription("올리브영", null), /아직 알려진 다음 일정은 없어요/);
+  assert.match(brandDescription("올리브영", null, "2027-01-10"), /아직 알려진 다음 일정은 없어요/);
+});
+
+test("rangeLabel: 올해가 아닌 날짜에만 연도를 붙인다", () => {
+  assert.equal(rangeLabel("2026-12-20", "2026-12-25", "2026-12-14"), "12/20(일) – 12/25(금)");
+  assert.equal(rangeLabel("2027-06-13", "2027-06-20", "2026-12-14"), "2027년 6/13(일) – 6/20(일)");
+  assert.equal(rangeLabel("2026-12-28", "2027-01-03", "2026-12-14"), "12/28(월) – 2027년 1/3(일)");
+  assert.equal(rangeLabel("2025-11-11", "2025-11-11", "2026-12-14"), "2025년 11/11(화)");
 });

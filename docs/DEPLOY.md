@@ -238,11 +238,13 @@ pnpm exec web-push generate-vapid-keys
 콘솔에 규칙을 붙여 넣을 필요가 없습니다. 사이트는 지금처럼 Vercel이 따로 배포합니다.
 
 - 수집기가 쓰는 GitHub Secret `FIREBASE_SERVICE_ACCOUNT`를 그대로 씁니다. 배포할 프로젝트도 그 JSON의 `project_id`로 정해집니다.
+- firebase CLI가 아니라 Admin SDK(`pnpm deploy:rules`, `crawler/deploy-rules.ts`)로 배포합니다.
+  CLI는 Google Cloud의 Service Usage 권한까지 요구해서 수집기용 서비스 계정으로는 403이 났기 때문입니다.
 - 규칙에 문법 오류가 있으면 배포하지 않고 실패합니다. 이때 운영 중인 규칙은 그대로입니다.
+- 규칙이 이미 운영 중인 것과 같으면 새로 만들지 않고 넘어갑니다.
 - 수동으로 다시 배포하려면 **Actions → Firestore 규칙 배포 → Run workflow**.
-- 실패하고 로그에 `403`이나 `PERMISSION_DENIED`가 보이면 서비스 계정에 권한이 없는 것입니다.
-  <https://console.cloud.google.com/iam-admin/iam> 에서 같은 프로젝트를 고르고, 그 서비스 계정(`firebase-adminsdk-…`)에
-  **Firebase Rules Admin** 역할을 추가한 뒤 Run workflow로 다시 돌리세요.
+- 그래도 `PERMISSION_DENIED`로 실패하면 <https://console.cloud.google.com/iam-admin/iam> 에서 같은 프로젝트를 고르고,
+  그 서비스 계정(`firebase-adminsdk-…`)에 **Firebase Rules Admin** 역할을 추가한 뒤 Run workflow로 다시 돌리세요.
 
 ## 문제 해결
 

@@ -36,7 +36,7 @@ export function EventSheet({
         {state?.kind === "event" && <EventDetail event={state.event} today={today} />}
         {state?.kind === "day" && (
           <>
-            <SheetTitle className="text-xl font-bold">{label(state.day)}</SheetTitle>
+            <SheetTitle className="text-xl font-bold">{label(state.day, today)}</SheetTitle>
             <SheetDescription className="text-sm text-muted">이 날 진행되는 세일 {state.events.length}개</SheetDescription>
             <div className="flex flex-col gap-2">
               {state.events.length === 0 && <p className="text-sm text-muted">진행 중인 세일이 없어요.</p>}
@@ -77,7 +77,7 @@ function EventDetail({ event, today }: { event: SaleEvent; today: string }) {
       <SheetTitle className="-mt-2 pr-8 text-2xl leading-tight font-bold">{displayTitle(event.title)}</SheetTitle>
       <SheetDescription asChild>
         <div className="flex flex-wrap items-center gap-2 text-sm text-foreground">
-          <span className="font-medium">{rangeLabel(event.start, event.end)}</span>
+          <span className="font-medium">{rangeLabel(event.start, event.end, today)}</span>
           <TimingLabel event={event} today={today} />
           <StatusPill event={event} />
         </div>
