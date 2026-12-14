@@ -16,6 +16,7 @@ import {
   brandHistory,
   ddayText,
   describePattern,
+  earliestOccurrence,
   modeledSeries,
   nextHistoryEvent,
   nextPatternEvent,
@@ -48,9 +49,10 @@ export async function generateStaticParams() {
 
 /** 과거 기록(최근 5년)에서 배운 규칙 + 그 규칙이 없는 행사만 기본 패턴으로 */
 function brandRules(brandId: string, today: string) {
-  const history = brandHistory(HISTORY, brandId, today);
+  const all = DEFAULT_PATTERNS.filter((p) => p.brandId === brandId);
+  const history = brandHistory(HISTORY, brandId, today, 5, all);
   const modeled = modeledSeries(history);
-  const patterns = DEFAULT_PATTERNS.filter((p) => p.brandId === brandId && !modeled.has(p.title.replace(/\s+/g, "").toLowerCase()));
+  const patterns = all.filter((p) => !modeled.has(p.title.replace(/\s+/g, "").toLowerCase()));
   return { history, patterns };
 }
 
@@ -58,7 +60,7 @@ function nextInfo(events: SaleEvent[], brandId: string, today: string) {
   const next = pickNextEvent(events, today);
   if (next) return { title: next.title, start: next.start, end: next.end, expected: next.status === "expected" };
   const { patterns, history } = brandRules(brandId, today);
-  const occ = nextHistoryEvent(history) ?? nextPatternEvent(patterns, today);
+  const occ = earliestOccurrence([nextHistoryEvent(history), nextPatternEvent(patterns, today)]);
   return occ ? { title: occ.title, start: occ.start, end: occ.end, expected: true } : null;
 }
 
@@ -111,7 +113,7 @@ export default async function BrandPage({ params }: PageProps<"/brand/[id]">) {
   const accentColor = accent ?? color;
   const next = pickNextEvent(events, today);
   const { patterns, history } = brandRules(id, today);
-  const predicted = next ? null : (nextHistoryEvent(history) ?? nextPatternEvent(patterns, today));
+  const predicted = next ? null : earliestOccurrence([nextHistoryEvent(history), nextPatternEvent(patterns, today)]);
   const { upcoming, past } = splitEvents(events, today);
   const jsonLd = eventJsonLd(brand, upcoming);
 
@@ -180,10 +182,22 @@ export default async function BrandPage({ params }: PageProps<"/brand/[id]">) {
         <h2 id="upcoming" className="mb-3 text-lg font-bold">
           다가오는 일정
         </h2>
-        {upcoming.length === 0 ? (
+        {upcoming.length === 0 && !predicted ? (
           <p className="rounded-xl border border-dashed p-4 text-sm text-muted">예정된 일정이 아직 없어요.</p>
         ) : (
           <ul className="flex flex-col gap-2">
+            {predicted && (
+              <li className="flex items-center gap-3 rounded-xl border border-dashed bg-surface p-3">
+                <span className="grid size-10 shrink-0 place-items-center rounded-lg text-sm font-bold" style={{ backgroundColor: `color-mix(in oklab, ${color} 18%, transparent)`, color: accentColor }}>
+                  {brand.name.slice(0, 1)}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold">{displayTitle(predicted.title)}</span>
+                  <span className="mt-0.5 block text-xs text-muted">{rangeLabel(predicted.start, predicted.end, today)} · 정기 패턴 예상</span>
+                </span>
+                <span className="shrink-0 rounded-full border border-dashed px-2 py-0.5 text-[11px] font-semibold text-muted">예상</span>
+              </li>
+            )}
             {upcoming.map((e) => (
               <li key={e.id}>
                 <EventRow event={e} today={today} color={color} accent={accentColor} initial={brand.name.slice(0, 1)} />
