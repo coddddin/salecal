@@ -81,7 +81,7 @@ export function EventCard({ event, today, onClick }: { event: SaleEvent; today: 
           <span className="truncate">{displayTitle(event.title)}</span>
           {event.discount && <DiscountPill discount={event.discount} className="shrink-0" />}
         </button>
-        <span className="mt-0.5 block text-xs text-muted">{rangeLabel(event.start, event.end)} · {evidenceOf(event).short}</span>
+        <span className="mt-0.5 block text-xs text-muted">{rangeLabel(event.start, event.end, today)} · {evidenceOf(event).short}</span>
       </span>
       <span className="flex shrink-0 flex-col items-end gap-1.5">
         <TimingLabel event={event} today={today} />
