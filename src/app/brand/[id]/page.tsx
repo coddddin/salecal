@@ -91,7 +91,7 @@ export async function generateMetadata({ params }: PageProps<"/brand/[id]">): Pr
   const { today, brand, events } = await loadBrandPage(id);
   if (!brand) return { title: "브랜드를 찾을 수 없어요" };
   const title = `${brand.name} 세일 일정 · 다음 세일 언제?`;
-  const description = brandDescription(brand.name, nextInfo(events, id, today));
+  const description = brandDescription(brand.name, nextInfo(events, id, today), today);
   const url = `/brand/${encodeURIComponent(id)}`;
   return {
     title,
@@ -155,7 +155,7 @@ export default async function BrandPage({ params }: PageProps<"/brand/[id]">) {
           <div className="mt-2">
             <p className="text-xl font-bold leading-tight sm:text-2xl">{displayTitle(predicted.title)}</p>
             <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-              <span className="font-medium">{rangeLabel(predicted.start, predicted.end)}</span>
+              <span className="font-medium">{rangeLabel(predicted.start, predicted.end, today)}</span>
               <span className="text-xs font-semibold">{ddayText(predicted.start, predicted.end, today)}</span>
               <span className="rounded-full border border-dashed px-2 py-0.5 text-[11px] font-semibold text-muted">예상 (정기 패턴)</span>
             </p>
@@ -206,7 +206,7 @@ export default async function BrandPage({ params }: PageProps<"/brand/[id]">) {
           <ul className="flex flex-col gap-2">
             {history.map((h) => (
               <li key={h.series}>
-                <HistoryCard view={h} />
+                <HistoryCard view={h} today={today} />
               </li>
             ))}
           </ul>
@@ -253,7 +253,7 @@ export default async function BrandPage({ params }: PageProps<"/brand/[id]">) {
                   {displayTitle(e.title)}
                 </a>
                 <span className="pb-1 text-xs text-muted">
-                  {rangeLabel(e.start, e.end)}
+                  {rangeLabel(e.start, e.end, today)}
                   {e.discount ? ` · ${e.discount}` : ""}
                 </span>
               </li>
@@ -277,7 +277,7 @@ function Hero({ event, today }: { event: SaleEvent; today: string }) {
     <div className="mt-2">
       <p className="text-xl font-bold leading-tight sm:text-2xl">{displayTitle(event.title)}</p>
       <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-        <span className="font-medium">{rangeLabel(event.start, event.end)}</span>
+        <span className="font-medium">{rangeLabel(event.start, event.end, today)}</span>
         <span className="text-xs font-semibold">{ddayText(event.start, event.end, today)}</span>
         <StatusPill event={event} />
       </p>
@@ -310,7 +310,7 @@ function EventRow({ event, today, color, accent, initial }: { event: SaleEvent; 
       <span className="min-w-0 flex-1">
         <span className="block truncate font-semibold">{displayTitle(event.title)}</span>
         <span className="mt-0.5 block text-xs text-muted">
-          {rangeLabel(event.start, event.end)} · {evidenceOf(event).short}
+          {rangeLabel(event.start, event.end, today)} · {evidenceOf(event).short}
         </span>
         {event.discount && <span className="mt-0.5 block truncate text-xs font-medium">{event.discount}</span>}
       </span>
@@ -328,7 +328,7 @@ const LEVEL_STYLE: Record<string, string> = {
   낮음: "border-rose-500/40 text-rose-700 dark:text-rose-400",
 };
 
-function HistoryCard({ view }: { view: SeriesHistoryView }) {
+function HistoryCard({ view, today }: { view: SeriesHistoryView; today: string }) {
   return (
     <div className="rounded-xl border bg-surface p-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -358,7 +358,7 @@ function HistoryCard({ view }: { view: SeriesHistoryView }) {
       <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
         {view.next ? (
           <span>
-            다음 예상 <b className="font-semibold">{rangeLabel(view.next.start, view.next.end)}</b>
+            다음 예상 <b className="font-semibold">{rangeLabel(view.next.start, view.next.end, today)}</b>
           </span>
         ) : (
           <span className="text-muted">다음 예상일 없음</span>

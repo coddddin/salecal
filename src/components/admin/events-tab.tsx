@@ -124,7 +124,7 @@ export function EventsTab() {
         <ul className="divide-y">
           {shownEvents?.map((e) => (
             <li key={e.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-3 text-sm">
-              <span className="w-36 shrink-0 text-muted tabular-nums">{rangeLabel(e.start, e.end)}</span>
+              <span className="w-36 shrink-0 text-muted tabular-nums">{rangeLabel(e.start, e.end, today)}</span>
               <span className="min-w-0 flex-1">
                 <span className="mr-1.5 text-xs font-semibold text-muted">{byId[e.brandId]?.name}</span>
                 <span className="font-medium">{e.title}</span>

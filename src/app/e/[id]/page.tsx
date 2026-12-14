@@ -62,7 +62,7 @@ export default async function SharedEventPage({ params }: PageProps<"/e/[id]">) 
         </p>
         <h1 className="mt-1 text-2xl leading-tight font-bold">{displayTitle(event.title)}</h1>
         <p className="mt-3 flex flex-wrap items-center gap-2 text-sm">
-          <span className="font-medium">{rangeLabel(event.start, event.end)}</span>
+          <span className="font-medium">{rangeLabel(event.start, event.end, today)}</span>
           <span className={timing === "종료" ? "text-muted" : "font-semibold text-live"}>{timing}</span>
           <StatusPill event={event} />
         </p>

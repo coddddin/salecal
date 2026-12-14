@@ -51,7 +51,7 @@ export default async function Image({ params }: { params: Promise<{ id: string }
           <div style={{ marginTop: 8, fontSize: title.length > 16 ? 72 : 92, fontWeight: 800, lineHeight: 1.1, letterSpacing: -2 }}>{title}</div>
           {event && (
             <div style={{ display: "flex", alignItems: "center", gap: 20, marginTop: 36, fontSize: 40, fontWeight: 500 }}>
-              <div style={{ display: "flex" }}>{rangeLabel(event.start, event.end)}</div>
+              <div style={{ display: "flex" }}>{rangeLabel(event.start, event.end, today)}</div>
               <div
                 style={{
                   display: "flex",
