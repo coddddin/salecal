@@ -101,10 +101,11 @@ export function ddayText(start: string, end: string, today: string): string {
 export function brandDescription(
   brandName: string,
   next: { title: string; start: string; end: string; expected: boolean } | null,
+  today: string,
 ): string {
   if (!next) return `${brandName} 세일 일정과 정기 세일 패턴을 한눈에 확인하세요. 아직 알려진 다음 일정은 없어요.`;
   const title = displayTitle(next.title);
-  return `${brandName}의 다음 세일은 ${title}, ${rangeLabel(next.start, next.end)}${next.expected ? " 예상" : ""}입니다. 지난 일정과 정기 세일 패턴도 확인하세요.`;
+  return `${brandName}의 다음 세일은 ${title}, ${rangeLabel(next.start, next.end, today)}${next.expected ? " 예상" : ""}입니다. 지난 일정과 정기 세일 패턴도 확인하세요.`;
 }
 
 /** "YYYY-MM-DD" → "M/D" */

@@ -8,7 +8,7 @@ on:
     branches: [main]
     paths:
       - "firestore.rules"
-      - "firebase.json"
+      - "crawler/deploy-rules.ts"
       - ".github/workflows/deploy-rules.yml"
   workflow_dispatch:
 
@@ -25,27 +25,14 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
-      - name: 서비스 계정 준비
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # firebase CLI는 Service Usage 권한까지 요구해서, 규칙만 다루는 Admin SDK로 배포한다 (crawler/deploy-rules.ts)
+      - name: 규칙 배포
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-        run: |
-          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
-            echo "::error::GitHub Secrets에 FIREBASE_SERVICE_ACCOUNT가 없습니다"
-            exit 1
-          fi
-          umask 077
-          key="$RUNNER_TEMP/firebase-sa.json"
-          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$key"
-          project=$(node -e 'const j=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); if(!j.project_id) process.exit(1); process.stdout.write(j.project_id)' "$key") \
-            || { echo "::error::FIREBASE_SERVICE_ACCOUNT가 올바른 서비스 계정 JSON이 아닙니다"; exit 1; }
-          echo "GOOGLE_APPLICATION_CREDENTIALS=$key" >> "$GITHUB_ENV"
-          echo "FIREBASE_PROJECT=$project" >> "$GITHUB_ENV"
-      # 배포할 때 규칙을 먼저 컴파일하므로, 문법 오류가 있으면 배포하지 않고 실패한다
-      - name: 규칙 배포
-        run: npx --yes firebase-tools@14.27.0 deploy --only firestore:rules --project "$FIREBASE_PROJECT" --non-interactive
-      - name: 서비스 계정 파일 지우기
-        if: always()
-        run: rm -f "$RUNNER_TEMP/firebase-sa.json"
+        run: pnpm deploy:rules

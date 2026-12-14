@@ -41,6 +41,7 @@ export default async function SharedEventPage({ params }: PageProps<"/e/[id]">) 
   if (!event) notFound();
   const evidence = evidenceOf(event);
   const timing = timingText(event, today);
+  const ended = event.end < today;
 
   return (
     <main className="mx-auto w-full max-w-xl px-4 py-6 sm:px-6">
@@ -61,7 +62,7 @@ export default async function SharedEventPage({ params }: PageProps<"/e/[id]">) 
         </p>
         <h1 className="mt-1 text-2xl leading-tight font-bold">{displayTitle(event.title)}</h1>
         <p className="mt-3 flex flex-wrap items-center gap-2 text-sm">
-          <span className="font-medium">{rangeLabel(event.start, event.end)}</span>
+          <span className="font-medium">{rangeLabel(event.start, event.end, today)}</span>
           <span className={timing === "종료" ? "text-muted" : "font-semibold text-live"}>{timing}</span>
           <StatusPill event={event} />
         </p>
@@ -76,22 +77,26 @@ export default async function SharedEventPage({ params }: PageProps<"/e/[id]">) 
         </p>
 
         <div className="mt-5 flex flex-col gap-2">
-          <Button asChild>
-            <Link href={`/?event=${encodeURIComponent(event.id)}`}>
-              <CalendarDays /> 세일 달력에서 보기 · 알림 받기
-            </Link>
-          </Button>
-          <div className="grid grid-cols-2 gap-2">
+          {!ended && (
+            <Button asChild>
+              <Link href={`/?event=${encodeURIComponent(event.id)}`}>
+                <CalendarDays /> 세일 달력에서 보기 · 알림 받기
+              </Link>
+            </Button>
+          )}
+          <div className={ended ? "grid grid-cols-1 gap-2" : "grid grid-cols-2 gap-2"}>
             <Button variant="outline" asChild>
               <a href={brand?.url ?? event.sourceUrl} target="_blank" rel="noopener noreferrer">
                 <ExternalLink /> {brand ? `${brand.name} 가기` : "행사 페이지"}
               </a>
             </Button>
-            <Button variant="outline" asChild>
-              <a href={`/api/calendar.ics?event=${encodeURIComponent(event.id)}`}>
-                <CalendarPlus /> 내 캘린더에 추가
-              </a>
-            </Button>
+            {!ended && (
+              <Button variant="outline" asChild>
+                <a href={`/api/calendar.ics?event=${encodeURIComponent(event.id)}`}>
+                  <CalendarPlus /> 내 캘린더에 추가
+                </a>
+              </Button>
+            )}
           </div>
           <ShareButtons event={event} brandName={brand?.name} today={today} className="mt-2" />
         </div>
