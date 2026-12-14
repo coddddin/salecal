@@ -36,6 +36,11 @@ export const DISCOVER_BRANDS = [
   "lotteshopping",
   "hyundaidept",
   "ably",
+  "zigzag",
+  "uniqlo",
+  "zara",
+  "nike",
+  "naver",
 ] as const;
 
 const news = (brandId: string, url: string, query: string): NewSource => ({
@@ -174,6 +179,14 @@ export const DEFAULT_SOURCES: NewSource[] = [
   news("epic", "https://store.epicgames.com", "에픽게임즈 메가 세일"),
   news("epic", "https://store.epicgames.com", "에픽게임즈 홀리데이 세일"),
   news("playstation", "https://store.playstation.com", "데이즈 오브 플레이"),
+  // 아래 5개 브랜드는 공식 공지 페이지 감시 없이 뉴스 검색 + 새 행사 찾기(discover)로 수집한다.
+  // 공식몰 목록 페이지는 robots.txt·403 여부를 확인하지 못해 넣지 않았다 (막힌 목록은 LISTING_SOURCES_BLOCKED 참고).
+  news("zigzag", "https://zigzag.kr", "직잭팟"),
+  news("uniqlo", "https://www.uniqlo.com/kr/ko", "유니클로 감사제"),
+  news("zara", "https://www.zara.com/kr", "자라 세일"),
+  news("nike", "https://www.nike.com/kr", "나이키 블랙프라이데이"),
+  news("nike", "https://www.nike.com/kr", "나이키 멤버 세일"),
+  news("naver", "https://shopping.naver.com", "넾다세일"),
   ...DISCOVER_BRANDS.map(discover),
   ...COMMUNITY_SOURCES,
 ];
@@ -240,4 +253,26 @@ export const DEFAULT_PATTERNS: Omit<Pattern, "id">[] = [
   p("epic", "에픽게임즈 홀리데이 세일", 12, 11, 29, "https://store.epicgames.com/news/epic-games-store-holiday-sale-2024-buyers-guide", THU),
   // 플레이스테이션 데이즈 오브 플레이: 2024-05-29, 2025-05-28~06-11, 2026-05-27~06-10 (모두 수요일, 15일간)
   p("playstation", "데이즈 오브 플레이", 5, 28, 15, "https://blog.playstation.com/2025/05/27/celebrate-days-of-play-2025-starting-on-may-28/", WED),
+  // 지그재그 여름 직잭팟: 2026-06-15~29 (15일간). 2025년은 6/17~30으로 시작 요일이 달라 요일 규칙은 두지 않음
+  p("zigzag", "여름 직잭팟", 6, 15, 15, "https://www.edaily.co.kr/News/Read?newsId=02164806645482048"),
+  // 지그재그 겨울 직잭팟(블프): 2025-11-17(월)~12/1, 2026-11-16(월)~12/2 → 11월 중순 월요일, 약 17일간
+  p("zigzag", "겨울 직잭팟", 11, 16, 17, "https://www.fnnews.com/news/202611161329110531", MON),
+  // 유니클로 여름 감사제: 2026-05-29(금)~06-04, 7일간. 5월 말 금요일 시작
+  p("uniqlo", "감사제 (여름)", 5, 29, 7, "https://www.dailian.co.kr/news/view/1649516/%EC%9C%A0%EB%8B%88%ED%81%B4%EB%A1%9C-5%EC%9B%94-29%EC%9D%BC-7%EC%9D%BC%EA%B0%84-%EA%B0%90%EC%82%AC%EC%A0%9C-2026", FRI),
+  // 유니클로 겨울 감사제: 2026-11-27(금)~12-10. 단 2026년은 6년 만에 2주 행사였고 평소에는 1주일 안팎이라 예상 기간은 7일로 둔다
+  p("uniqlo", "감사제 (겨울)", 11, 27, 7, "https://www.uniqlo.com/kr/corp/pressrelease/2026/11/_uniqlo_kanshasai_26FW.html", FRI),
+  // 자라 여름 시즌오프: 2026-06-24(수) 저녁 온라인 선개시, 다음 날 매장 시작. 종료일은 공지 없이 재고 소진 시까지라 예상 기간은 4주로 둔다
+  p("zara", "여름 시즌오프", 6, 24, 28, "https://saleyebo.com/brand/zara/sale-summer", WED),
+  // 자라 겨울 시즌오프: 2023~2025년 모두 12월 셋째 주 평일 저녁 온라인 선개시 (2025년은 12/16~17로 보도 간 하루 차이). 종료일 미공지라 예상 기간은 4주로 둔다
+  p("zara", "겨울 시즌오프", 12, 17, 28, "https://saleyebo.com/brand/zara/sale-winter", WED),
+  // 나이키 멤버 세일(4월): 멤버 데이즈/패밀리 위크 이름으로 4월 말~5월 초에 열렸으나 해마다 시점·이름이 달라 근거가 약하다 (2026년 패밀리 위크 4/28~5/5)
+  p("nike", "멤버 세일 (4월)", 4, 28, 8, "https://saleyebo.com/brand/nike"),
+  // 나이키 멤버 세일(7월): 2023년 멤버 데이즈 7/20~23, 2026년 썸머 세일 7/27~8/2로 시점이 고정되지 않아 7월 말로만 둔다
+  p("nike", "멤버 세일 (7월)", 7, 27, 7, "https://halincode.com/dealstore/%EB%82%98%EC%9D%B4%ED%82%A4/"),
+  // 나이키 블랙프라이데이 멤버 세일: 2026-11-17~23, 7일간 (공식 고객센터 안내를 인용한 블로그 근거)
+  p("nike", "블랙프라이데이 멤버 세일", 11, 17, 7, "https://tjinmoney.com/nike-black-friday-2026/"),
+  // 네이버 넾다세일 상반기: 2026-06-22~07-05, 2주간 (연 2회 상·하반기)
+  p("naver", "넾다세일 (상반기)", 6, 22, 14, "https://www.etnews.com/20260619000029"),
+  // 네이버 넾다세일 하반기: 2026-10-26~11-08, 2주간
+  p("naver", "넾다세일 (하반기)", 10, 26, 14, "https://www.fnnews.com/news/202610260921105626"),
 ];
