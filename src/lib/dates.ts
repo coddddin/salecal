@@ -39,11 +39,19 @@ export function shiftMonth(month: string, n: number): string {
 
 const WD = ["일", "월", "화", "수", "목", "금", "토"];
 
-export function label(d: string): string {
+export function label(d: string, today = todayKST()): string {
   const x = parse(d);
-  return `${x.getUTCMonth() + 1}/${x.getUTCDate()}(${WD[x.getUTCDay()]})`;
+  const base = `${x.getUTCMonth() + 1}/${x.getUTCDate()}(${WD[x.getUTCDay()]})`;
+  // 올해가 아닌 날짜는 연도를 붙여 내년·작년 일정과 헷갈리지 않게 한다
+  return x.getUTCFullYear() === Number(today.slice(0, 4)) ? base : `${x.getUTCFullYear()}년 ${base}`;
 }
 
-export function rangeLabel(start: string, end: string): string {
-  return start === end ? label(start) : `${label(start)} – ${label(end)}`;
+export function rangeLabel(start: string, end: string, today = todayKST()): string {
+  if (start === end) return label(start, today);
+  // 같은 해끼리면 연도는 시작 쪽에만 한 번 붙는다 (label이 알아서 붙임)
+  if (start.slice(0, 4) === end.slice(0, 4)) {
+    const endLabel = label(end, start); // 시작과 같은 해로 취급해 연도 생략
+    return `${label(start, today)} – ${endLabel}`;
+  }
+  return `${label(start, today)} – ${label(end, today)}`;
 }

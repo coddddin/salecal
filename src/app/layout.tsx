@@ -6,7 +6,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: { default: SITE_NAME, template: `%s · ${SITE_NAME}` },
+  title: { default: `${SITE_NAME} · 브랜드 세일 일정과 다음 세일 예상`, template: `%s · ${SITE_NAME}` },
   description: SITE_DESCRIPTION,
   applicationName: SITE_NAME,
   keywords: ["세일", "세일 일정", "할인", "올리브영 세일", "무신사 세일", "쿠팡", "스팀 세일", "쇼핑 캘린더"],
@@ -15,12 +15,12 @@ export const metadata: Metadata = {
     locale: "ko_KR",
     url: "/",
     siteName: SITE_NAME,
-    title: SITE_NAME,
+    title: `${SITE_NAME} · 브랜드 세일 일정과 다음 세일 예상`,
     description: SITE_DESCRIPTION,
   },
   twitter: {
     card: "summary_large_image",
-    title: SITE_NAME,
+    title: `${SITE_NAME} · 브랜드 세일 일정과 다음 세일 예상`,
     description: SITE_DESCRIPTION,
   },
   // 홈 화면에 추가했을 때 iOS에서도 앱처럼 (주소창 없이) 열기. 매니페스트는 app/manifest.ts
@@ -51,6 +51,20 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         {children}
         <LoginNotice />
         <ServiceWorkerRegister />
+        {/* Vercel Web Analytics (페이지뷰만). 패키지 없이 스크립트 태그로 붙인다.
+            Vercel 대시보드에서 Analytics를 켜야 수집되고, 로컬에서는 스크립트가 없어 건너뛴다.
+            커스텀 이벤트는 Pro 플랜이 필요해 아직 쓰지 않는다. */}
+        {process.env.NODE_ENV === "production" && (
+          <>
+            <script
+              dangerouslySetInnerHTML={{
+                __html:
+                  "window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)}",
+              }}
+            />
+            <script defer src="/_vercel/insights/script.js" />
+          </>
+        )}
       </body>
     </html>
   );
