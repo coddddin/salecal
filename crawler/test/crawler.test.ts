@@ -696,3 +696,17 @@ test("Google 뉴스 링크는 브라우저로 열어 원문 본문을 읽는다 
   assert.equal(s.created.length, 1);
   assert.match(store.data.sources[0].lastResult!, /그중 Google 링크 2건 브라우저/);
 });
+
+test("신고 숨김: 관리자가 확인해 다시 보이게 한 신고는 다시 세지 않고, 새 신고가 기준만큼 쌓이면 다시 숨김", async () => {
+  const kept = legacyNews({ id: "kept", start: "2026-12-11", end: "2026-12-16", hidden: false, hiddenReason: "reports", reportCount: 3, reportsReviewed: 3 });
+  const store = new MemoryStore({ sources: [], events: [kept], candidates: [], siteRequests: [], reports: { kept: 4 } });
+  const s1 = await runCrawl(store, { fetcher: okFetcher, news: news([]) }, T2);
+  assert.deepEqual(s1.hidden, []);
+  assert.equal(kept.hidden, false);
+  assert.equal(kept.reportCount, 4);
+
+  store.data.reports = { kept: 6 };
+  const s2 = await runCrawl(store, { fetcher: okFetcher, news: news([]) }, T2);
+  assert.deepEqual(s2.hidden, ["kept"]);
+  assert.equal(kept.hidden, true);
+});

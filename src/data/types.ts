@@ -43,6 +43,11 @@ export interface SaleEvent {
   origin?: "manual" | "auto" | "pattern" | "history";
   /** "정보가 틀려요" 신고 수 (수집기가 집계) */
   reportCount?: number;
+  /**
+   * 관리자가 확인하고 "그대로 보이기"로 처리한 신고 수. 수집기는 이 수를 뺀 새 신고만 세어 숨긴다
+   * (신고 몇 건으로 남의 일정을 계속 숨기지 못하게)
+   */
+  reportsReviewed?: number;
   /** 뉴스 근거가 연속으로 안 보인 실행 횟수 (검색 결과가 실행마다 들쭉날쭉해서 바로 숨기지 않기 위함) */
   missedRuns?: number;
   /** 숨김 (달력에 안 보임) */
