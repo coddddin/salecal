@@ -4,6 +4,8 @@ import { DEFAULT_PATTERNS } from "../../src/data/sources";
 import type { SaleEvent } from "../../src/data/types";
 import {
   brandDescription,
+  brandHistory,
+  earliestOccurrence,
   ddayText,
   describePattern,
   nextOccurrence,
@@ -108,4 +110,22 @@ test("rangeLabel: 올해가 아닌 날짜에만 연도를 붙인다", () => {
   assert.equal(rangeLabel("2027-06-13", "2027-06-20", "2026-12-14"), "2027년 6/13(일) – 6/20(일)");
   assert.equal(rangeLabel("2026-12-28", "2027-01-03", "2026-12-14"), "12/28(월) – 2027년 1/3(일)");
   assert.equal(rangeLabel("2025-11-11", "2025-11-11", "2026-12-14"), "2025년 11/11(화)");
+});
+
+test("earliestOccurrence: 기록 규칙보다 이른 패턴 예상이 있으면 그쪽 선택 (나이키 멤버 세일)", () => {
+  const history = { title: "블랙프라이데이", start: "2027-11-19", end: "2027-11-30", sourceUrl: "u" };
+  const pattern = nextPatternEvent([pat({ title: "멤버 세일", months: [5], startDay: 1, days: 13 })], "2026-12-14");
+  assert.equal(earliestOccurrence([history, pattern])?.title, "멤버 세일");
+  assert.equal(earliestOccurrence([null, history])?.title, "블랙프라이데이");
+  assert.equal(earliestOccurrence([null]), null);
+});
+
+test("brandHistory: 기록 1번이면 같은 이름 패턴으로 다음 예상일 채움", () => {
+  const history = [
+    { brandId: "uniqlo", series: "감사제 (겨울)", start: "2026-11-27", end: "2026-12-10", sourceUrl: "u", confidence: "official" as const },
+  ];
+  const patterns = [{ brandId: "uniqlo", title: "감사제 (겨울)", months: [11], startDay: 27, days: 14, enabled: true, sourceUrl: "u" }];
+  const view = brandHistory(history, "uniqlo", "2026-12-14", 5, patterns)[0];
+  assert.equal(view.next?.start, "2027-11-27");
+  assert.equal(brandHistory(history, "uniqlo", "2026-12-14")[0].next, null);
 });

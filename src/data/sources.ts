@@ -259,8 +259,8 @@ export const DEFAULT_PATTERNS: Omit<Pattern, "id">[] = [
   p("zigzag", "겨울 직잭팟", 11, 16, 17, "https://www.fnnews.com/news/202611161329110531", MON),
   // 유니클로 여름 감사제: 2026-05-29(금)~06-04, 7일간. 5월 말 금요일 시작
   p("uniqlo", "감사제 (여름)", 5, 29, 7, "https://www.dailian.co.kr/news/view/1649516/%EC%9C%A0%EB%8B%88%ED%81%B4%EB%A1%9C-5%EC%9B%94-29%EC%9D%BC-7%EC%9D%BC%EA%B0%84-%EA%B0%90%EC%82%AC%EC%A0%9C-2026", FRI),
-  // 유니클로 겨울 감사제: 2026-11-27(금)~12-10. 단 2026년은 6년 만에 2주 행사였고 평소에는 1주일 안팎이라 예상 기간은 7일로 둔다
-  p("uniqlo", "감사제 (겨울)", 11, 27, 7, "https://www.uniqlo.com/kr/corp/pressrelease/2026/11/_uniqlo_kanshasai_26FW.html", FRI),
+  // 유니클로 겨울 감사제: 2026-11-27(금)~12-10, 14일간 (6년 만에 2주 행사). 최근 실제 기간에 맞춰 예상 기간도 14일로 둔다
+  p("uniqlo", "감사제 (겨울)", 11, 27, 14, "https://www.uniqlo.com/kr/corp/pressrelease/2026/11/_uniqlo_kanshasai_26FW.html", FRI),
   // 자라 여름 시즌오프: 2026-06-24(수) 저녁 온라인 선개시, 다음 날 매장 시작. 종료일은 공지 없이 재고 소진 시까지라 예상 기간은 4주로 둔다
   p("zara", "여름 시즌오프", 6, 24, 28, "https://saleyebo.com/brand/zara/sale-summer", WED),
   // 자라 겨울 시즌오프: 2023~2025년 모두 12월 셋째 주 평일 저녁 온라인 선개시 (2025년은 12/16~17로 보도 간 하루 차이). 종료일 미공지라 예상 기간은 4주로 둔다

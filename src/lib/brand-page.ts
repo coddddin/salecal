@@ -59,9 +59,13 @@ export function nextOccurrence(p: PatternRule, today: string): PatternOccurrence
 
 /** 여러 규칙 중 가장 먼저 열리는(또는 진행 중인) 것 */
 export function nextPatternEvent(patterns: PatternRule[], today: string): PatternOccurrence | null {
+  return earliestOccurrence(patterns.map((p) => nextOccurrence(p, today)));
+}
+
+/** 후보들 중 가장 먼저 시작하는 것. 기록 규칙과 기본 패턴을 함께 비교할 때 쓴다 */
+export function earliestOccurrence(candidates: (PatternOccurrence | null)[]): PatternOccurrence | null {
   let best: PatternOccurrence | null = null;
-  for (const p of patterns) {
-    const o = nextOccurrence(p, today);
+  for (const o of candidates) {
     if (o && (!best || o.start < best.start)) best = o;
   }
   return best;
@@ -137,7 +141,7 @@ function yearLabel(list: HistoryEntry[]): string {
  * 브랜드 페이지 "최근 5년" 섹션: 행사별 연도 목록 + 배운 규칙·신뢰도·다음 예상일.
  * 연도는 올해 포함 최근 span년 (시작일의 해 기준).
  */
-export function brandHistory(history: HistoryEntry[], brandId: string, today: string, span = 5): SeriesHistoryView[] {
+export function brandHistory(history: HistoryEntry[], brandId: string, today: string, span = 5, patterns: PatternRule[] = []): SeriesHistoryView[] {
   const groups = new Map<string, HistoryEntry[]>();
   for (const e of history) {
     if (e.brandId !== brandId) continue;
@@ -149,7 +153,13 @@ export function brandHistory(history: HistoryEntry[], brandId: string, today: st
   for (const list of groups.values()) {
     const sorted = [...list].sort((a, b) => cmp(a.start, b.start));
     const model = learnSeries(sorted);
-    const next = model ? nextPredicted(model, today) : null;
+    const predicted = model ? nextPredicted(model, today) : null;
+    // 기록이 1번뿐이라 규칙을 못 배웠으면 같은 이름의 기본 패턴으로 다음 예상일을 채운다.
+    // (상단 히어로에는 패턴 예상이 뜨는데 이 표만 "다음 예상일 없음"이 되는 모순 방지)
+    const norm = (t: string) => t.replace(/\s+/g, "").toLowerCase();
+    const match = predicted ? undefined : patterns.find((p) => p.brandId === brandId && norm(p.title) === norm(sorted[0].series));
+    const fallback = match ? nextOccurrence(match, today) : null;
+    const next = predicted ?? fallback;
     const years = Array.from({ length: span }, (_, i) => ty - span + 1 + i).map((year) => {
       const inYear = sorted.filter((e) => Number(e.start.slice(0, 4)) === year);
       return { year, label: inYear.length ? yearLabel(inYear) : null };
