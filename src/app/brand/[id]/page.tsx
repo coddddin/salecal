@@ -181,7 +181,7 @@ export default async function BrandPage({ params }: PageProps<"/brand/[id]">) {
           다가오는 일정
         </h2>
         {upcoming.length === 0 ? (
-          <p className="rounded-xl border border-dashed p-4 text-sm text-muted">등록된 앞으로의 일정이 없어요.</p>
+          <p className="rounded-xl border border-dashed p-4 text-sm text-muted">예정된 일정이 아직 없어요.</p>
         ) : (
           <ul className="flex flex-col gap-2">
             {upcoming.map((e) => (
@@ -213,15 +213,12 @@ export default async function BrandPage({ params }: PageProps<"/brand/[id]">) {
         </section>
       )}
 
+      {patterns.length > 0 && (
       <section aria-labelledby="patterns" className="mt-8">
         <h2 id="patterns" className="mb-3 text-lg font-bold">
           정기 세일 패턴
         </h2>
-        {patterns.length === 0 && history.some((h) => h.rule) ? (
-          <p className="rounded-xl border border-dashed p-4 text-sm text-muted">위 &lsquo;최근 5년&rsquo; 기록으로 계산한 규칙을 써요.</p>
-        ) : patterns.length === 0 ? (
-          <p className="rounded-xl border border-dashed p-4 text-sm text-muted">아직 파악된 정기 패턴이 없어요.</p>
-        ) : (
+        {(
           <ul className="flex flex-col gap-2">
             {patterns.map((p) => (
               <li key={p.title} className="rounded-xl border bg-surface p-3">
@@ -240,13 +237,14 @@ export default async function BrandPage({ params }: PageProps<"/brand/[id]">) {
           </ul>
         )}
       </section>
+      )}
 
       <section aria-labelledby="past" className="mt-8">
         <h2 id="past" className="mb-3 text-lg font-bold">
           지난 일정
         </h2>
         {past.length === 0 ? (
-          <p className="rounded-xl border border-dashed p-4 text-sm text-muted">기록된 지난 일정이 없어요.</p>
+          <p className="rounded-xl border border-dashed p-4 text-sm text-muted">지난 일정 기록이 아직 없어요.</p>
         ) : (
           <ul className="divide-y rounded-xl border bg-surface">
             {past.map((e) => (
