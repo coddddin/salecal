@@ -31,6 +31,12 @@ export const BRANDS: Brand[] = [
   { id: "amazon", name: "아마존", category: "marketplace", url: "https://www.amazon.com", aliases: ["아마존", "Amazon"] },
   { id: "epic", name: "에픽게임즈", category: "game", url: "https://store.epicgames.com", aliases: ["에픽게임즈", "에픽 게임즈", "Epic Games"] },
   { id: "playstation", name: "플레이스테이션", category: "game", url: "https://store.playstation.com", aliases: ["플레이스테이션", "PS스토어", "PlayStation"] },
+  { id: "zigzag", name: "지그재그", category: "fashion", url: "https://zigzag.kr", aliases: ["지그재그", "ZIGZAG"] },
+  { id: "uniqlo", name: "유니클로", category: "fashion", url: "https://www.uniqlo.com/kr/ko", aliases: ["유니클로", "UNIQLO"] },
+  { id: "zara", name: "자라", category: "fashion", url: "https://www.zara.com/kr", aliases: ["자라", "ZARA"] },
+  { id: "nike", name: "나이키", category: "fashion", url: "https://www.nike.com/kr", aliases: ["나이키", "Nike"] },
+  // 대표 이름(첫 alias)은 새 행사 찾기 검색어라 "네이버"보다 좁은 "네이버플러스 스토어"로 둔다
+  { id: "naver", name: "네이버", category: "marketplace", url: "https://shopping.naver.com", aliases: ["네이버플러스 스토어", "네이버", "네이버쇼핑"] },
 ];
 
 export const BRAND_BY_ID: Record<string, Brand> = Object.fromEntries(BRANDS.map((b) => [b.id, b]));

@@ -17,6 +17,9 @@ import type { HistoryEntry } from "./types";
  * - ohou 집요한세일 블랙프라이데이 2025·2026
  * - lotteshopping 겨울·여름 정기세일 2022~2026, 봄 2024~2026, 가을 2024 / hyundaidept 겨울(더 세일) 2022~2026
  * - ably 에이블리 블랙프라이데이 2024~2026
+ * - zigzag 여름·겨울 직잭팟 2026 / uniqlo 감사제 여름·겨울 2026 / naver 넾다세일 상·하반기 2026 (2026-12-14 추가, 확인된 회차만)
+ * - nike 블랙프라이데이 멤버 세일 2026 (블로그 근거만 확인). 4·7월 멤버 세일은 시점·이름이 해마다 달라 이력에 넣지 않고 패턴으로만 둔다
+ * - zara 시즌오프는 종료일을 공지하지 않아(재고 소진 시까지) 이력에 넣지 않고 패턴으로만 둔다
  * 못 찾은 해는 넣지 않았다. 정렬: brandId, series, start.
  */
 export const HISTORY_KOREA: HistoryEntry[] = [
@@ -91,6 +94,9 @@ export const HISTORY_KOREA: HistoryEntry[] = [
   { brandId: "musinsa", series: "무진장 여름", start: "2024-06-23", end: "2024-07-03", sourceUrl: "https://newsroom.musinsa.com/newsroom-menu/2024-0620", confidence: "official" },
   { brandId: "musinsa", series: "무진장 여름", start: "2025-06-15", end: "2025-06-25", sourceUrl: "https://isplus.com/article/view/isp202506150044", confidence: "press" },
   { brandId: "musinsa", series: "무진장 여름", start: "2026-06-14", end: "2026-06-24", sourceUrl: "https://newsroom.musinsa.com/newsroom-menu/2026-0612-01", confidence: "official" },
+  { brandId: "naver", series: "넾다세일 (상반기)", start: "2026-06-22", end: "2026-07-05", sourceUrl: "https://www.etnews.com/20260619000029", confidence: "press" },
+  { brandId: "naver", series: "넾다세일 (하반기)", start: "2026-10-26", end: "2026-11-08", sourceUrl: "https://www.fnnews.com/news/202610260921105626", confidence: "press" },
+  { brandId: "nike", series: "블랙프라이데이 멤버 세일", start: "2026-11-17", end: "2026-11-23", sourceUrl: "https://tjinmoney.com/nike-black-friday-2026/", confidence: "secondary", note: "나이키코리아 고객센터 안내를 인용한 블로그만 확인, 언론·공식 원문은 못 찾음" },
   { brandId: "ohou", series: "집요한세일 블랙프라이데이", start: "2025-11-17", end: "2025-11-30", sourceUrl: "https://www.ftoday.co.kr/news/articleView.html?idxno=369777", confidence: "press" },
   { brandId: "ohou", series: "집요한세일 블랙프라이데이", start: "2026-11-16", end: "2026-11-30", sourceUrl: "https://byline.network/2026/11/16_2912773/", confidence: "press" },
   { brandId: "oliveyoung", series: "올영세일", start: "2022-03-03", end: "2022-03-09", sourceUrl: "https://biz.newdaily.co.kr/site/data/html/2022/03/02/2022030200047.html", confidence: "press" },
@@ -118,4 +124,8 @@ export const HISTORY_KOREA: HistoryEntry[] = [
   { brandId: "ssg", series: "쓱데이", start: "2024-11-01", end: "2024-11-10", sourceUrl: "https://byline.network/2024/10/21_29182773/", confidence: "press" },
   { brandId: "ssg", series: "쓱데이", start: "2025-10-30", end: "2025-11-09", sourceUrl: "https://biz.newdaily.co.kr/site/data/html/2025/10/17/2025101700335.amp.html", confidence: "press" },
   { brandId: "ssg", series: "쓱데이", start: "2026-10-30", end: "2026-11-08", sourceUrl: "https://www.ssg.com/hub/ssgday-2026-info", confidence: "official" },
+  { brandId: "uniqlo", series: "감사제 (겨울)", start: "2026-11-27", end: "2026-12-10", sourceUrl: "https://www.uniqlo.com/kr/corp/pressrelease/2026/11/_uniqlo_kanshasai_26FW.html", confidence: "official", note: "2026년은 6년 만에 2주 행사 (1탄 11/27~12/3, 2탄 12/4~10)" },
+  { brandId: "uniqlo", series: "감사제 (여름)", start: "2026-05-29", end: "2026-06-04", sourceUrl: "https://www.dailian.co.kr/news/view/1649516/%EC%9C%A0%EB%8B%88%ED%81%B4%EB%A1%9C-5%EC%9B%94-29%EC%9D%BC-7%EC%9D%BC%EA%B0%84-%EA%B0%90%EC%82%AC%EC%A0%9C-2026", confidence: "press" },
+  { brandId: "zigzag", series: "겨울 직잭팟", start: "2026-11-16", end: "2026-12-02", sourceUrl: "https://www.fnnews.com/news/202611161329110531", confidence: "press" },
+  { brandId: "zigzag", series: "여름 직잭팟", start: "2026-06-15", end: "2026-06-29", sourceUrl: "https://www.edaily.co.kr/News/Read?newsId=02164806645482048", confidence: "press" },
 ];
