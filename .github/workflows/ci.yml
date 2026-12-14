@@ -1,0 +1,40 @@
+name: PR 검사
+
+# PR과 main push마다 린트·테스트·빌드·타입 검사를 돌린다.
+# 수집(crawl.yml)과 규칙 배포(deploy-rules.yml)는 각자 따로 돈다.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: 린트
+        run: pnpm lint
+      - name: 테스트
+        run: pnpm test
+      # 환경변수 없이 빌드한다. Firebase 값이 없으면 firebaseEnabled가 꺼진 채로 빌드된다
+      - name: 빌드
+        run: pnpm build
+      # next-env.d.ts와 .next/types가 빌드 때 생기므로 타입 검사는 빌드 뒤에 한다
+      - name: 타입 검사
+        run: pnpm exec tsc --noEmit
