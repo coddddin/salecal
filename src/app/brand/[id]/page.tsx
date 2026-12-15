@@ -14,6 +14,7 @@ import type { SaleEvent } from "@/data/types";
 import {
   brandDescription,
   brandHistory,
+  buyJudgment,
   ddayText,
   describePattern,
   earliestOccurrence,
@@ -116,6 +117,17 @@ export default async function BrandPage({ params }: PageProps<"/brand/[id]">) {
   const predicted = next ? null : earliestOccurrence([nextHistoryEvent(history), nextPatternEvent(patterns, today)]);
   const { upcoming, past } = splitEvents(events, today);
   const jsonLd = eventJsonLd(brand, upcoming);
+  const historyCount = history.reduce((sum, h) => sum + h.n, 0);
+  const judgment = buyJudgment({
+    today,
+    next: next
+      ? { title: next.title, start: next.start, end: next.end, expected: next.status === "expected", discount: next.discount }
+      : predicted
+        ? { title: predicted.title, start: predicted.start, end: predicted.end, expected: true }
+        : null,
+    pastDiscounts: past.map((e) => e.discount),
+    historyCount,
+  });
 
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-5 sm:px-6">
@@ -178,6 +190,16 @@ export default async function BrandPage({ params }: PageProps<"/brand/[id]">) {
         </Button>
       </section>
 
+      {judgment && (
+        <section aria-labelledby="buy-now" className="mt-4 rounded-2xl border bg-surface p-4 sm:p-5">
+          <h2 id="buy-now" className="text-sm font-semibold text-muted">
+            지금 사도 될까?
+          </h2>
+          <p className="mt-1.5 text-lg font-bold leading-tight">{judgment.verdict}</p>
+          <p className="mt-1 text-sm leading-relaxed text-muted">{judgment.reason}</p>
+        </section>
+      )}
+
       <section aria-labelledby="upcoming" className="mt-8">
         <h2 id="upcoming" className="mb-3 text-lg font-bold">
           다가오는 일정
@@ -211,21 +233,29 @@ export default async function BrandPage({ params }: PageProps<"/brand/[id]">) {
         </div>
       </section>
 
-      {history.length > 0 && (
-        <section aria-labelledby="history" className="mt-8">
-          <h2 id="history" className="mb-1 text-lg font-bold">
-            최근 5년
-          </h2>
-          <p className="mb-3 text-xs text-muted">해마다 실제로 열린 날짜와, 그 기록으로 계산한 다음 예상일이에요.</p>
-          <ul className="flex flex-col gap-2">
-            {history.map((h) => (
-              <li key={h.series}>
-                <HistoryCard view={h} today={today} />
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <section aria-labelledby="history" className="mt-8">
+        <h2 id="history" className="mb-1 text-lg font-bold">
+          최근 5년
+        </h2>
+        {history.length === 0 ? (
+          <p className="rounded-xl border border-dashed p-4 text-sm text-muted">
+            아직 기록이 쌓이는 중이에요. 세일이 열릴 때마다 여기에 날짜가 남고, 기록이 모이면 다음 세일 시기를 예상할 수 있어요.
+          </p>
+        ) : (
+          <>
+            <p className="mb-3 text-xs text-muted">
+              해마다 실제로 열린 날짜와, 그 기록으로 계산한 다음 예상일이에요. {brand.name} 기록은 모두 {historyCount}건이에요.
+            </p>
+            <ul className="flex flex-col gap-2">
+              {history.map((h) => (
+                <li key={h.series}>
+                  <HistoryCard view={h} today={today} />
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </section>
 
       {patterns.length > 0 && (
       <section aria-labelledby="patterns" className="mt-8">
@@ -353,14 +383,7 @@ function HistoryCard({ view, today }: { view: SeriesHistoryView; today: string }
           </span>
         )}
       </div>
-      <ol className="mt-2 grid grid-cols-5 gap-1 text-center text-[11px]">
-        {view.years.map((y) => (
-          <li key={y.year} className="rounded-md bg-surface-2 px-1 py-1.5">
-            <span className="block text-muted">{y.year}</span>
-            <span className={y.label ? "block break-keep font-medium" : "block text-muted"}>{y.label ?? "—"}</span>
-          </li>
-        ))}
-      </ol>
+      {/* 연도별 날짜 격자는 아래 타임라인과 같은 날짜를 두 번 보여줘서 뺐다. 날짜는 타임라인 한 곳에서만 */}
       <p className="mt-2 text-sm text-muted">{view.rule ?? "기록이 1번뿐이라 아직 규칙을 정하지 못했어요."}</p>
       {view.slotRules.length > 0 && (
         <ul className="mt-1 list-disc pl-4 text-xs text-muted">
@@ -369,6 +392,17 @@ function HistoryCard({ view, today }: { view: SeriesHistoryView; today: string }
           ))}
         </ul>
       )}
+      <ol className="mt-3 flex flex-col gap-1 border-l pl-3 text-xs text-muted">
+        {view.timeline.map((t) => (
+          <li key={t.start} className="flex flex-wrap items-center gap-x-2">
+            <span className="font-medium text-foreground">{rangeLabel(t.start, t.end, today)}</span>
+            <span>{t.confidence === "official" ? "공식 발표" : t.confidence === "press" ? "언론 보도" : "정리 글"}</span>
+            <a href={t.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-foreground">
+              근거
+            </a>
+          </li>
+        ))}
+      </ol>
       <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
         {view.next ? (
           <span>

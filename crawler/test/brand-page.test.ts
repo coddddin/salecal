@@ -129,3 +129,33 @@ test("brandHistory: 기록 1번이면 같은 이름 패턴으로 다음 예상�
   assert.equal(view.next?.start, "2027-11-27");
   assert.equal(brandHistory(history, "uniqlo", "2026-12-14")[0].next, null);
 });
+
+test("buyJudgment: 진행 중 세일은 지난 최대 할인율과 비교", async () => {
+  const { buyJudgment, maxDiscountPercent } = await import("../../src/lib/brand-page");
+  assert.equal(maxDiscountPercent("최대 46%"), 46);
+  assert.equal(maxDiscountPercent("10~30%"), 30);
+  assert.equal(maxDiscountPercent(undefined), null);
+  const live = { title: "세일", start: "2026-12-10", end: "2026-12-20", expected: false, discount: "최대 50%" };
+  assert.match(buyJudgment({ today: "2026-12-15", next: live, pastDiscounts: ["최대 55%"], historyCount: 5 })!.verdict, /지금 사도/);
+  assert.match(
+    buyJudgment({ today: "2026-12-15", next: { ...live, discount: "최대 20%" }, pastDiscounts: ["최대 55%"], historyCount: 5 })!.verdict,
+    /기다려/,
+  );
+  // 할인율을 모르면 판단하지 않는다
+  assert.equal(buyJudgment({ today: "2026-12-15", next: { ...live, discount: undefined }, pastDiscounts: ["최대 55%"], historyCount: 5 }), null);
+});
+
+test("buyJudgment: 다음 세일까지 남은 날수, 얇은 기록의 예상은 판단 안 함", async () => {
+  const { buyJudgment } = await import("../../src/lib/brand-page");
+  const soon = { title: "세일", start: "2026-12-25", end: "2026-12-31", expected: false };
+  assert.match(buyJudgment({ today: "2026-12-15", next: soon, pastDiscounts: [], historyCount: 0 })!.verdict, /기다리세요/);
+  const far = { title: "세일", start: "2027-06-15", end: "2027-06-25", expected: true };
+  assert.match(buyJudgment({ today: "2026-12-15", next: far, pastDiscounts: [], historyCount: 9 })!.verdict, /지금 사도/);
+  assert.equal(buyJudgment({ today: "2026-12-15", next: far, pastDiscounts: [], historyCount: 1 }), null);
+  assert.equal(buyJudgment({ today: "2026-12-15", next: null, pastDiscounts: [], historyCount: 9 }), null);
+  // 46~90일 구간도 비지 않는다 (90일 넘을 때와 같은 기준)
+  const mid = { title: "세일", start: "2027-02-15", end: "2027-02-25", expected: false };
+  const midJudgment = buyJudgment({ today: "2026-12-15", next: mid, pastDiscounts: [], historyCount: 0 });
+  assert.match(midJudgment!.verdict, /지금 사도/);
+  assert.match(midJudgment!.reason, /62일/);
+});
