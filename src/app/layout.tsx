@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import Link from "next/link";
 import { LoginNotice } from "@/components/login-notice";
 import { ServiceWorkerRegister } from "@/components/pwa/sw-register";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
@@ -49,6 +50,16 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body className="min-h-full">
         {children}
+        <footer className="mx-auto flex w-full max-w-3xl flex-wrap items-center gap-x-4 gap-y-1 px-4 pb-8 pt-2 text-xs text-muted sm:px-6">
+          <span>{SITE_NAME}</span>
+          <Link href="/privacy" className="underline underline-offset-2 hover:text-foreground">
+            개인정보처리방침
+          </Link>
+          {/* 문의 창구가 정해지면 개인정보 페이지의 문의 항목과 함께 링크로 바꾼다 */}
+          <Link href="/privacy" className="underline underline-offset-2 hover:text-foreground">
+            문의
+          </Link>
+        </footer>
         <LoginNotice />
         <ServiceWorkerRegister />
         {/* Vercel Web Analytics (페이지뷰만). 패키지 없이 스크립트 태그로 붙인다.

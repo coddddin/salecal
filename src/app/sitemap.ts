@@ -19,6 +19,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const { brands, shared } = await loadSitemap();
   return [
     { url: SITE_URL, changeFrequency: "daily", priority: 1 },
+    { url: `${SITE_URL}/privacy`, changeFrequency: "monthly", priority: 0.3 },
     ...shared.map((id) => ({ url: `${SITE_URL}${eventPath(id)}`, changeFrequency: "daily" as const, priority: 0.5 })),
     ...brands.map((id) => ({ url: `${SITE_URL}/brand/${encodeURIComponent(id)}`, changeFrequency: "daily" as const, priority: 0.7 })),
   ];

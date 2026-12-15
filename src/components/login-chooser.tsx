@@ -1,7 +1,8 @@
 "use client";
 
 import { LogIn } from "lucide-react";
-import { Popover, Slot } from "radix-ui";
+import Link from "next/link";
+import { Popover } from "radix-ui";
 import { useEffect, useState, type ReactElement } from "react";
 import { Button } from "@/components/ui/button";
 import { kakaoLoginEnabled, signIn, type LoginProvider } from "@/lib/use-auth";
@@ -65,8 +66,8 @@ export function LoginButtons({ className, initialError = null }: { className?: s
 }
 
 /**
- * 버튼(children)을 누르면 로그인 방법을 고르는 작은 창을 띄운다.
- * 카카오 로그인이 꺼져 있으면 예전처럼 바로 Google 팝업을 열고, 실패했을 때만 창에 오류를 보여 준다.
+ * 버튼(children)을 누르면 바로 인증 팝업을 열지 않고, 왜 로그인하는지 먼저 보여 준다.
+ * 설명을 본 뒤 로그인 방법을 골라야 인증 창이 열린다.
  */
 export function LoginPopover({
   children,
@@ -78,41 +79,30 @@ export function LoginPopover({
   side?: "top" | "bottom" | "left" | "right";
 }) {
   const [open, setOpen] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const googleDirect = async () => {
-    const msg = await signIn("google");
-    if (msg) {
-      setError(msg);
-      setOpen(true);
-    }
-  };
 
   return (
-    <Popover.Root
-      open={open}
-      onOpenChange={(o) => {
-        setOpen(o);
-        if (!o) setError(null);
-      }}
-    >
-      {kakaoLoginEnabled ? (
-        <Popover.Trigger asChild>{children}</Popover.Trigger>
-      ) : (
-        <Popover.Anchor asChild>
-          <Slot.Root onClick={googleDirect}>{children}</Slot.Root>
-        </Popover.Anchor>
-      )}
+    <Popover.Root open={open} onOpenChange={setOpen}>
+      <Popover.Trigger asChild>{children}</Popover.Trigger>
       <Popover.Portal>
         <Popover.Content
           align={align}
           side={side}
           sideOffset={6}
           collisionPadding={12}
-          className="z-[60] w-60 rounded-xl border bg-surface p-3 shadow-lg outline-none"
+          className="z-[60] w-64 rounded-xl border bg-surface p-3 shadow-lg outline-none"
         >
-          <p className="mb-2 text-xs text-muted">로그인이 필요해요</p>
-          <LoginButtons key={error ?? ""} initialError={error} />
+          <p className="text-sm font-semibold">로그인하면 뭐가 달라지나요?</p>
+          <p className="mb-3 mt-1 text-xs leading-relaxed text-muted">
+            관심 브랜드를 저장하고 세일 알림을 받을 수 있어요. 일정만 보는 건 로그인 없이 돼요.
+          </p>
+          <LoginButtons />
+          <p className="mt-2 text-[11px] text-muted">
+            어떤 정보를 저장하는지는{" "}
+            <Link href="/privacy" className="underline underline-offset-2 hover:text-foreground">
+              개인정보처리방침
+            </Link>
+            에서 확인할 수 있어요.
+          </p>
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
