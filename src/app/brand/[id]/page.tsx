@@ -21,6 +21,7 @@ import {
   modeledSeries,
   nextHistoryEvent,
   nextPatternEvent,
+  pastNotInHistory,
   pickNextEvent,
   splitEvents,
   type SeriesHistoryView,
@@ -115,7 +116,11 @@ export default async function BrandPage({ params }: PageProps<"/brand/[id]">) {
   const next = pickNextEvent(events, today);
   const { patterns, history } = brandRules(id, today);
   const predicted = next ? null : earliestOccurrence([nextHistoryEvent(history), nextPatternEvent(patterns, today)]);
-  const { upcoming, past } = splitEvents(events, today);
+  const { upcoming, past: pastPool } = splitEvents(events, today, 50);
+  const past = pastPool.slice(0, 10);
+  // "최근 5년" 타임라인과 겹치는 지난 일정은 빼서 같은 날짜가 두 번 보이지 않게 한다.
+  // 최근 10개가 전부 겹쳐도 그 아래 일정이 보이도록 후보를 넓게 잡고 중복 제거 뒤에 자른다
+  const pastVisible = pastNotInHistory(pastPool, history).slice(0, 10);
   const jsonLd = eventJsonLd(brand, upcoming);
   const historyCount = history.reduce((sum, h) => sum + h.n, 0);
   const judgment = buyJudgment({
@@ -283,15 +288,17 @@ export default async function BrandPage({ params }: PageProps<"/brand/[id]">) {
       </section>
       )}
 
+      {/* 타임라인에 없는 지난 일정이 있을 때만. 전부 겹치면 섹션째 숨긴다 (기록이 없다는 말과 모순 방지) */}
+      {(pastVisible.length > 0 || history.length === 0) && (
       <section aria-labelledby="past" className="mt-8">
         <h2 id="past" className="mb-3 text-lg font-bold">
           지난 일정
         </h2>
-        {past.length === 0 ? (
+        {pastVisible.length === 0 ? (
           <p className="rounded-xl border border-dashed p-4 text-sm text-muted">지난 일정 기록이 아직 없어요.</p>
         ) : (
           <ul className="divide-y rounded-xl border bg-surface">
-            {past.map((e) => (
+            {pastVisible.map((e) => (
               <li key={e.id} className="flex flex-col px-3 py-1">
                 <a href={e.sourceUrl} target="_blank" rel="noopener noreferrer" className="truncate py-2 font-medium hover:underline">
                   {displayTitle(e.title)}
@@ -305,6 +312,7 @@ export default async function BrandPage({ params }: PageProps<"/brand/[id]">) {
           </ul>
         )}
       </section>
+      )}
 
       <p className="mt-8 text-center text-xs text-muted">
         <Link href="/" className="inline-block py-3 underline underline-offset-2 hover:text-foreground">
