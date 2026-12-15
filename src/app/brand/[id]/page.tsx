@@ -383,14 +383,7 @@ function HistoryCard({ view, today }: { view: SeriesHistoryView; today: string }
           </span>
         )}
       </div>
-      <ol className="mt-2 grid grid-cols-5 gap-1 text-center text-[11px]">
-        {view.years.map((y) => (
-          <li key={y.year} className="rounded-md bg-surface-2 px-1 py-1.5">
-            <span className="block text-muted">{y.year}</span>
-            <span className={y.label ? "block break-keep font-medium" : "block text-muted"}>{y.label ?? "—"}</span>
-          </li>
-        ))}
-      </ol>
+      {/* 연도별 날짜 격자는 아래 타임라인과 같은 날짜를 두 번 보여줘서 뺐다. 날짜는 타임라인 한 곳에서만 */}
       <p className="mt-2 text-sm text-muted">{view.rule ?? "기록이 1번뿐이라 아직 규칙을 정하지 못했어요."}</p>
       {view.slotRules.length > 0 && (
         <ul className="mt-1 list-disc pl-4 text-xs text-muted">

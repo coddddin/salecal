@@ -153,4 +153,9 @@ test("buyJudgment: 다음 세일까지 남은 날수, 얇은 기록의 예상은
   assert.match(buyJudgment({ today: "2026-12-15", next: far, pastDiscounts: [], historyCount: 9 })!.verdict, /지금 사도/);
   assert.equal(buyJudgment({ today: "2026-12-15", next: far, pastDiscounts: [], historyCount: 1 }), null);
   assert.equal(buyJudgment({ today: "2026-12-15", next: null, pastDiscounts: [], historyCount: 9 }), null);
+  // 46~90일 구간도 비지 않는다 (90일 넘을 때와 같은 기준)
+  const mid = { title: "세일", start: "2027-02-15", end: "2027-02-25", expected: false };
+  const midJudgment = buyJudgment({ today: "2026-12-15", next: mid, pastDiscounts: [], historyCount: 0 });
+  assert.match(midJudgment!.verdict, /지금 사도/);
+  assert.match(midJudgment!.reason, /62일/);
 });

@@ -242,6 +242,6 @@ export function buyJudgment(input: {
   const when = next.expected ? `${rangeLabel(next.start, next.end, today)}쯤으로 예상되는 ${title}` : `${rangeLabel(next.start, next.end, today)} ${title}`;
   if (until <= 14) return { verdict: "조금만 기다리세요", reason: `${when}까지 ${until}일 남았어요.` };
   if (until <= 45) return { verdict: "기다릴 만해요", reason: `${when}까지 ${until}일 남았어요. 급하지 않으면 그때 사는 게 나아요.` };
-  if (until > 90) return { verdict: "급하면 지금 사도 돼요", reason: `다음 세일인 ${when}까지 ${until}일이나 남았어요.` };
-  return null;
+  // 46일 넘게 남으면 기다리는 쪽이 손해일 수 있어, 구간을 비우지 않고 같은 기준으로 판단한다
+  return { verdict: "급하면 지금 사도 돼요", reason: `다음 세일인 ${when}까지 ${until}일 남았어요. 두 달 가까이 기다릴 게 아니라면 지금 사도 괜찮아요.` };
 }
