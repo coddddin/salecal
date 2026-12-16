@@ -66,3 +66,19 @@ test("push: 이미 보낸 알림은 빼고, 많으면 묶음으로", () => {
   assert.equal(out.flatMap((o) => o.keys).length, 6);
   assert.equal(finalizeForUser(planned, new Set(planned.map((p) => p.key))).length, 0);
 });
+
+test("push: 예상→확정 전환은 한 번 알리고 시작 알림과 겹치지 않는다", () => {
+  const p = planForUser(user(), [ev()], "2026-12-09", names, new Set(["e1"]));
+  assert.equal(p.length, 1);
+  assert.equal(p[0].key, "e1:confirmed:2026-12-10");
+  assert.match(p[0].title, /^확정됐어요 · /);
+  assert.match(p[0].body, /내일 시작/);
+  // 전환이 아니거나 아직 예상이면 확정 알림 없음
+  assert.equal(planForUser(user(), [ev()], "2026-12-08", names, new Set()).length, 0);
+  assert.equal(
+    planForUser(user(), [ev({ status: "expected" })], "2026-12-08", names, new Set(["e1"])).length,
+    0,
+  );
+  // 구독 안 한 브랜드는 제외
+  assert.equal(planForUser(user({ brands: ["musinsa"] }), [ev()], "2026-12-08", names, new Set(["e1"])).length, 0);
+});
