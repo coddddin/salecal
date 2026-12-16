@@ -1,6 +1,7 @@
 "use client";
 
-import { Check, Rss } from "lucide-react";
+import { Check, ListFilter, Rss } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { useBrands } from "@/components/brands-context";
 import { CATEGORIES } from "@/data/brands";
@@ -87,19 +88,34 @@ export function Filters({
           {visibleBrands.map((b) => {
             const on = value.brands.has(b.id);
             return (
-              <button
+              <span
                 key={b.id}
-                type="button"
-                aria-pressed={on}
-                onClick={() => onChange({ ...value, brands: toggle(value.brands, b.id) })}
                 className={cn(
-                  "rounded-full border px-2.5 py-1 text-xs font-medium transition",
+                  "inline-flex items-stretch overflow-hidden rounded-full border text-xs font-medium transition",
                   on ? "border-transparent bg-foreground text-background" : "bg-surface hover:bg-surface-2",
                 )}
               >
-                {b.name}
-                <span className={cn("ml-1", on ? "opacity-70" : "text-muted")}>{counts[b.id] ?? 0}</span>
-              </button>
+                {/* 브랜드 이름을 누르면 브랜드 페이지로, 오른쪽 아이콘은 달력 필터 */}
+                <Link
+                  href={`/brand/${encodeURIComponent(b.id)}`}
+                  prefetch={false}
+                  className="py-1 pr-1.5 pl-2.5 hover:underline"
+                  title={`${b.name} 세일 일정 보기`}
+                >
+                  {b.name}
+                  <span className={cn("ml-1", on ? "opacity-70" : "text-muted")}>{counts[b.id] ?? 0}</span>
+                </Link>
+                <button
+                  type="button"
+                  aria-pressed={on}
+                  aria-label={`${b.name} 일정만 달력에서 보기`}
+                  title="달력에서 이 브랜드만 보기"
+                  onClick={() => onChange({ ...value, brands: toggle(value.brands, b.id) })}
+                  className={cn("grid place-items-center border-l px-1.5", on ? "border-background/30" : "border-border text-muted hover:text-foreground")}
+                >
+                  {on ? <Check className="size-3.5" /> : <ListFilter className="size-3.5" />}
+                </button>
+              </span>
             );
           })}
           {hiddenCount > 0 && (
