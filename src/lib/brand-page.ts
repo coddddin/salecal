@@ -182,6 +182,17 @@ export function brandHistory(history: HistoryEntry[], brandId: string, today: st
   return out.sort((a, b) => cmp(a.next?.start ?? "9999", b.next?.start ?? "9999") || a.series.localeCompare(b.series));
 }
 
+/**
+ * "최근 5년" 타임라인에 이미 나온 지난 일정은 뺀다.
+ * 수집된 일정과 기록 데이터에 같은 세일이 양쪽으로 들어가면 같은 날짜가 두 섹션에 겹쳐 보인다.
+ * 기간이 겹치는 일정은 같은 회차로 보고, 타임라인에 없는 지난 일정만 남긴다.
+ */
+export function pastNotInHistory(past: SaleEvent[], views: SeriesHistoryView[]): SaleEvent[] {
+  const ranges = views.flatMap((v) => v.timeline);
+  if (ranges.length === 0) return past;
+  return past.filter((e) => !ranges.some((t) => e.start <= t.end && t.start <= e.end));
+}
+
 /** 과거 기록 규칙으로 가장 먼저 열릴 것으로 보이는 회차 (브랜드 페이지 히어로용) */
 export function nextHistoryEvent(views: SeriesHistoryView[]): PatternOccurrence | null {
   const v = views.filter((x) => x.next).sort((a, b) => cmp(a.next!.start, b.next!.start))[0];

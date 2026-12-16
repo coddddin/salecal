@@ -10,6 +10,7 @@ import {
   describePattern,
   nextOccurrence,
   nextPatternEvent,
+  pastNotInHistory,
   pickNextEvent,
   splitEvents,
 } from "../../src/lib/brand-page";
@@ -158,4 +159,20 @@ test("buyJudgment: 다음 세일까지 남은 날수, 얇은 기록의 예상은
   const midJudgment = buyJudgment({ today: "2026-12-15", next: mid, pastDiscounts: [], historyCount: 0 });
   assert.match(midJudgment!.verdict, /지금 사도/);
   assert.match(midJudgment!.reason, /62일/);
+});
+
+test("pastNotInHistory: 최근 5년 타임라인과 겹치는 지난 일정은 뺀다", () => {
+  const history = [
+    { brandId: "musinsa", series: "무진장 블랙프라이데이", start: "2026-11-16", end: "2026-11-26", sourceUrl: "u", confidence: "press" as const },
+    { brandId: "musinsa", series: "무진장 블랙프라이데이", start: "2025-11-17", end: "2025-11-27", sourceUrl: "u", confidence: "press" as const },
+  ];
+  const views = brandHistory(history, "musinsa", "2026-12-15");
+  const past = [
+    ev("dup-exact", "2026-11-16", "2026-11-26"),
+    ev("dup-overlap", "2026-11-20", "2026-11-30"), // 수집 기간이 조금 달라도 같은 회차
+    ev("other", "2026-09-01", "2026-09-07"),
+  ];
+  assert.deepEqual(pastNotInHistory(past, views).map((e) => e.id), ["other"]);
+  // 기록이 없으면 지난 일정을 그대로 보여준다
+  assert.deepEqual(pastNotInHistory(past, []).map((e) => e.id), ["dup-exact", "dup-overlap", "other"]);
 });
