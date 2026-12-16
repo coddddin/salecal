@@ -22,7 +22,7 @@ import { useToday } from "@/components/use-today";
 
 type View = "month" | "list";
 
-const NARROW = "(max-width: 639px)";
+const NARROW = "(max-width: 1023px)";
 const subscribeNarrow = (cb: () => void) => {
   const mq = window.matchMedia(NARROW);
   mq.addEventListener("change", cb);
@@ -149,7 +149,7 @@ export function SaleCalendar({ events, today: serverToday, isSample }: { events:
           </div>
 
           {showMonth && (
-            <div className={cn("flex w-full items-center gap-2 lg:w-auto", auto && "max-sm:hidden")}>
+            <div className={cn("flex w-full items-center gap-2 lg:w-auto", auto && "max-lg:hidden")}>
               <Button variant="outline" size="sm" onClick={() => setMonth(monthKey(today))}>
                 오늘
               </Button>
@@ -165,7 +165,7 @@ export function SaleCalendar({ events, today: serverToday, isSample }: { events:
             </div>
           )}
           {showList && (
-            <div className={cn("flex w-full items-center gap-2 lg:w-auto", auto && "sm:hidden")}>
+            <div className={cn("flex w-full items-center gap-2 lg:w-auto", auto && "lg:hidden")}>
               <h1 className="text-xl font-bold sm:text-2xl">세일 모아보기</h1>
             </div>
           )}
@@ -187,8 +187,8 @@ export function SaleCalendar({ events, today: serverToday, isSample }: { events:
                     "flex flex-1 items-center justify-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium max-lg:py-2.5",
                     auto
                       ? v === "month"
-                        ? "text-muted hover:text-foreground sm:bg-foreground sm:text-background"
-                        : "bg-foreground text-background sm:bg-transparent sm:text-muted sm:hover:text-foreground"
+                        ? "text-muted hover:text-foreground lg:bg-foreground lg:text-background"
+                        : "bg-foreground text-background lg:bg-transparent lg:text-muted lg:hover:text-foreground"
                       : view === v
                         ? "bg-foreground text-background"
                         : "text-muted hover:text-foreground",
@@ -241,7 +241,7 @@ export function SaleCalendar({ events, today: serverToday, isSample }: { events:
         </div>
 
         {showMonth && (
-          <div className={cn(auto && "max-sm:hidden")}>
+          <div className={cn(auto && "max-lg:hidden")}>
             <MonthView
               month={month}
               today={today}
@@ -253,7 +253,7 @@ export function SaleCalendar({ events, today: serverToday, isSample }: { events:
           </div>
         )}
         {showList && (
-          <div className={cn(auto && "sm:hidden")}>
+          <div className={cn(auto && "lg:hidden")}>
             <ListView today={today} events={visible} onSelect={(event) => setSheet({ kind: "event", event })} />
           </div>
         )}
