@@ -5,8 +5,8 @@ import type { SaleEvent } from "@/data/types";
 import { addDays, diffDays } from "./dates";
 import { displayTitle } from "./display";
 
-/** 알림 시점: 당일 / 1일 전 / 3일 전 */
-export const ALARM_DAYS = [0, 1, 3] as const;
+/** 알림 시점: 당일 / 1일 전 / 2일 전 / 3일 전 / 7일 전 */
+export const ALARM_DAYS = [0, 1, 2, 3, 7] as const;
 export type AlarmDays = (typeof ALARM_DAYS)[number];
 
 export function toAlarmDays(v: unknown): AlarmDays {

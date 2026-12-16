@@ -78,7 +78,9 @@ test("ics: 알림 — 당일·3일 전, 2일 이하 세일은 종료 알림 없�
 test("ics: 알림 일수 정규화", () => {
   assert.equal(toAlarmDays(3), 3);
   assert.equal(toAlarmDays(0), 0);
-  assert.equal(toAlarmDays(7), 1);
+  assert.equal(toAlarmDays(7), 7);
+  assert.equal(toAlarmDays(2), 2);
+  assert.equal(toAlarmDays(5), 1);
   assert.equal(toAlarmDays("3"), 1);
 });
 

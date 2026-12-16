@@ -10,7 +10,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/
 import { ALARM_DAYS, type AlarmDays } from "@/lib/ics";
 import { PushSection } from "./push-section";
 
-const ALARM_LABEL: Record<AlarmDays, string> = { 0: "당일", 1: "1일 전", 3: "3일 전" };
+const ALARM_LABEL: Record<AlarmDays, string> = { 0: "당일", 1: "1일 전", 2: "2일 전", 3: "3일 전", 7: "7일 전" };
 
 /** 사이드바의 "내 알림" 버튼 + 패널 */
 export function AlertsButton() {
