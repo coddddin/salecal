@@ -39,7 +39,7 @@
     "playwright": "^1.65.2",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.15",
-    "typescript": "^5",
+    "typescript": "^6",
     "web-push": "^4.0.0"
   },
   "packageManager": "pnpm@10.28.0"
