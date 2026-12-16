@@ -3,6 +3,7 @@
  * Next.js·Firebase에 의존하지 않는 순수 함수만 둔다 (crawler/notify.ts가 쓰고, 테스트도 여기만 본다).
  *
  * 규칙은 캘린더 구독(src/lib/ics.ts valarms)과 같다.
+ * - 예상→확정: 지난 실행에서 예상이던 일정이 확정으로 바뀌면 한 번 알린다 (confirmedIds).
  * - 시작 알림: 시작 alarmDays일 전. 그날 수집이 빠졌거나 일정이 늦게 등록됐으면 시작일까지는 늦게라도 보낸다.
  * - 곧 종료: 3일 이상 이어지는 세일은 종료 전날 (전날을 놓치면 종료 당일 "오늘 마감").
  * 같은 알림은 key로 한 번만 보낸다 (날짜가 바뀌면 key도 바뀌어 다시 알림).
@@ -37,13 +38,35 @@ export function notifiable(e: SaleEvent): boolean {
   return !e.hidden && !e.sample;
 }
 
-export function planForUser(user: PushUser, events: SaleEvent[], today: string, names: Record<string, string>): PlannedPush[] {
+export function planForUser(
+  user: PushUser,
+  events: SaleEvent[],
+  today: string,
+  names: Record<string, string>,
+  /** 이번 실행에서 예상→확정으로 바뀐 일정 id */
+  confirmedIds: ReadonlySet<string> = new Set(),
+): PlannedPush[] {
   const out: PlannedPush[] = [];
   for (const e of events) {
     if (!notifiable(e) || !user.brands.includes(e.brandId)) continue;
     const title = eventTitle(e, names);
     const url = `/?event=${encodeURIComponent(e.id)}`;
     const span = diffDays(e.start, e.end) + 1; // 진행 일수
+
+    // 예상→확정 전환: 시작 알림보다 먼저, 한 번만 (key로 중복 방지)
+    if (confirmedIds.has(e.id) && e.status === "confirmed" && e.end >= today) {
+      const left = diffDays(today, e.start);
+      const when = left < 0 ? "진행 중" : left === 0 ? "오늘 시작" : left === 1 ? "내일 시작" : `${left}일 후 시작`;
+      out.push({
+        uid: user.uid,
+        key: `${e.id}:confirmed:${e.start}`,
+        title: `확정됐어요 · ${title}`,
+        body: [when, e.discount, `${e.start.slice(5).replace("-", "/")} ~ ${e.end.slice(5).replace("-", "/")}`].filter(Boolean).join(" · "),
+        url,
+        tag: `${e.id}:confirmed`,
+      });
+      continue;
+    }
 
     // 시작 알림: [시작 - alarmDays, 시작] 사이면 보냄
     const left = diffDays(today, e.start);

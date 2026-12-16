@@ -5,6 +5,7 @@
  * 2. 그 사용자의 구독 브랜드·알림 시점(users/{uid})과 일정으로 오늘 보낼 알림을 계산 (src/lib/push-plan.ts)
  * 3. pushLog/{uid}__{key} 에 이미 보낸 기록이 있으면 건너뛰고, 보낸 뒤 기록한다
  * 4. 만료된 구독(404·410)은 지운다
+ * 5. eventStatus/{id}에 지난 실행의 예상/확정 상태를 남겨, 예상→확정 전환을 한 번 알린다
  *
  * 필요한 값: FIREBASE_SERVICE_ACCOUNT, NEXT_PUBLIC_VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY,
  *           VAPID_SUBJECT·NEXT_PUBLIC_SITE_URL (선택)
@@ -63,8 +64,7 @@ async function runNotify(db: Firestore, opts: { today: string; site: string; dry
     list.push({ ref: d.ref, sub: { endpoint: x.endpoint, keys: { p256dh: x.p256dh, auth: x.auth } } });
     subsByUid.set(uid, list);
   }
-  const summary = { users: subsByUid.size, devices: subSnap.size, planned: 0, sent: 0, failed: 0, removed: 0 };
-  if (!subsByUid.size) return summary;
+  const summary = { users: subsByUid.size, devices: subSnap.size, planned: 0, sent: 0, failed: 0, removed: 0, confirmedTransitions: 0 };
 
   // 앞으로 알림이 될 수 있는 일정만 (종료가 오늘 이후)
   const evSnap = await db.collection("events").where("end", ">=", opts.today).get();
@@ -73,6 +73,28 @@ async function runNotify(db: Firestore, opts: { today: string; site: string; dry
   const names: Record<string, string> = Object.fromEntries(BRANDS.map((b) => [b.id, b.name]));
   for (const d of brandSnap.docs) if (typeof d.data().name === "string") names[d.id] = d.data().name;
 
+  // 예상→확정 전환 감지: 지난 실행 상태(eventStatus)와 비교한다.
+  // 처음 보는 일정은 전환이 아니므로 기록만 남긴다 (새로 등록된 확정 일정까지 알리면 시끄럽다).
+  const statusRefs = events.map((e) => db.collection("eventStatus").doc(e.id));
+  const statusDocs = statusRefs.length ? await db.getAll(...statusRefs) : [];
+  const confirmedIds = new Set<string>();
+  events.forEach((e, i) => {
+    if (statusDocs[i]?.data()?.status === "expected" && e.status === "confirmed") confirmedIds.add(e.id);
+  });
+  summary.confirmedTransitions = confirmedIds.size;
+  if (!opts.dryRun && events.length) {
+    for (let i = 0; i < events.length; i += 400) {
+      const batch = db.batch();
+      for (const e of events.slice(i, i + 400)) {
+        batch.set(db.collection("eventStatus").doc(e.id), {
+          status: e.status,
+          expireAt: new Date(`${addDays(e.end, 60)}T00:00:00Z`),
+        });
+      }
+      await batch.commit();
+    }
+  }
+
   const userRefs = [...subsByUid.keys()].map((uid) => db.collection("users").doc(uid));
   const userDocs = await db.getAll(...userRefs);
 
@@ -80,7 +102,7 @@ async function runNotify(db: Firestore, opts: { today: string; site: string; dry
     const raw = u.data() ?? {};
     const brands = Array.isArray(raw.brands) ? raw.brands.filter((b: unknown): b is string => typeof b === "string") : [];
     if (!brands.length) continue;
-    const planned = planForUser({ uid: u.id, brands, alarmDays: toAlarmDays(raw.alarmDays) }, events, opts.today, names);
+    const planned = planForUser({ uid: u.id, brands, alarmDays: toAlarmDays(raw.alarmDays) }, events, opts.today, names, confirmedIds);
     if (!planned.length) continue;
 
     const logRefs = planned.map((p) => db.collection("pushLog").doc(logId(u.id, p.key)));
@@ -129,6 +151,12 @@ async function runNotify(db: Firestore, opts: { today: string; site: string; dry
 
 /** 60일 지난 발송 기록 지우기 (무료 플랜은 Firestore TTL을 못 써서 직접 정리). 한 번에 최대 400건 */
 async function pruneLog(db: Firestore): Promise<number> {
+  const oldStatus = await db.collection("eventStatus").where("expireAt", "<", new Date()).limit(400).get();
+  if (!oldStatus.empty) {
+    const batch = db.batch();
+    oldStatus.docs.forEach((d) => batch.delete(d.ref));
+    await batch.commit();
+  }
   const old = await db.collection("pushLog").where("expireAt", "<", new Date()).limit(400).get();
   if (old.empty) return 0;
   const batch = db.batch();
