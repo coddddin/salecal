@@ -18,6 +18,7 @@ import { Filters, type FilterState } from "./filters";
 import { ListView } from "./list-view";
 import { MonthView } from "./month-view";
 import { SidebarScroll } from "./sidebar-scroll";
+import { useToday } from "@/components/use-today";
 
 type View = "month" | "list";
 
@@ -32,7 +33,9 @@ const readBrandParam = () => new URLSearchParams(window.location.search).get("br
 const readEventParam = () => new URLSearchParams(window.location.search).get("event");
 const isNarrow = () => window.matchMedia(NARROW).matches;
 
-export function SaleCalendar({ events, today, isSample }: { events: SaleEvent[]; today: string; isSample: boolean }) {
+export function SaleCalendar({ events, today: serverToday, isSample }: { events: SaleEvent[]; today: string; isSample: boolean }) {
+  // 캐시된 서버 날짜가 굳어 있어도 D-day는 실제 오늘(KST) 기준으로 센다
+  const today = useToday(serverToday);
   const { byId } = useBrands();
   const sub = useSubscription();
   const [mineOnly, setMineOnly] = useState(false);

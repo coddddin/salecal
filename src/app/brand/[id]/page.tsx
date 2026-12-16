@@ -7,6 +7,7 @@ import { StatusPill, TimingLabel } from "@/components/calendar/event-card";
 import { SaleReportButton } from "@/components/calendar/sale-report";
 import { brandAccents, catVar } from "@/components/calendar/shared";
 import { Button } from "@/components/ui/button";
+import { BuyJudgmentCard, DdayText } from "@/components/brand-today";
 import { CATEGORY_LABEL } from "@/data/brands";
 import { HISTORY } from "@/data/history";
 import { DEFAULT_PATTERNS } from "@/data/sources";
@@ -14,8 +15,6 @@ import type { SaleEvent } from "@/data/types";
 import {
   brandDescription,
   brandHistory,
-  buyJudgment,
-  ddayText,
   describePattern,
   earliestOccurrence,
   modeledSeries,
@@ -123,16 +122,11 @@ export default async function BrandPage({ params }: PageProps<"/brand/[id]">) {
   const pastVisible = pastNotInHistory(pastPool, history).slice(0, 10);
   const jsonLd = eventJsonLd(brand, upcoming);
   const historyCount = history.reduce((sum, h) => sum + h.n, 0);
-  const judgment = buyJudgment({
-    today,
-    next: next
-      ? { title: next.title, start: next.start, end: next.end, expected: next.status === "expected", discount: next.discount }
-      : predicted
-        ? { title: predicted.title, start: predicted.start, end: predicted.end, expected: true }
-        : null,
-    pastDiscounts: past.map((e) => e.discount),
-    historyCount,
-  });
+  const judgmentNext = next
+    ? { title: next.title, start: next.start, end: next.end, expected: next.status === "expected", discount: next.discount }
+    : predicted
+      ? { title: predicted.title, start: predicted.start, end: predicted.end, expected: true }
+      : null;
 
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-5 sm:px-6">
@@ -175,7 +169,7 @@ export default async function BrandPage({ params }: PageProps<"/brand/[id]">) {
             <p className="text-xl font-bold leading-tight sm:text-2xl">{displayTitle(predicted.title)}</p>
             <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
               <span className="font-medium">{rangeLabel(predicted.start, predicted.end, today)}</span>
-              <span className="text-xs font-semibold">{ddayText(predicted.start, predicted.end, today)}</span>
+              <DdayText start={predicted.start} end={predicted.end} serverToday={today} />
               <span className="rounded-full border border-dashed px-2 py-0.5 text-[11px] font-semibold text-muted">예상 (정기 패턴)</span>
             </p>
             <p className="mt-2 text-xs leading-relaxed text-muted">
@@ -195,15 +189,7 @@ export default async function BrandPage({ params }: PageProps<"/brand/[id]">) {
         </Button>
       </section>
 
-      {judgment && (
-        <section aria-labelledby="buy-now" className="mt-4 rounded-2xl border bg-surface p-4 sm:p-5">
-          <h2 id="buy-now" className="text-sm font-semibold text-muted">
-            지금 사도 될까?
-          </h2>
-          <p className="mt-1.5 text-lg font-bold leading-tight">{judgment.verdict}</p>
-          <p className="mt-1 text-sm leading-relaxed text-muted">{judgment.reason}</p>
-        </section>
-      )}
+      <BuyJudgmentCard serverToday={today} next={judgmentNext} pastDiscounts={past.map((e) => e.discount)} historyCount={historyCount} />
 
       <section aria-labelledby="upcoming" className="mt-8">
         <h2 id="upcoming" className="mb-3 text-lg font-bold">
@@ -330,7 +316,7 @@ function Hero({ event, today }: { event: SaleEvent; today: string }) {
       <p className="text-xl font-bold leading-tight sm:text-2xl">{displayTitle(event.title)}</p>
       <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
         <span className="font-medium">{rangeLabel(event.start, event.end, today)}</span>
-        <span className="text-xs font-semibold">{ddayText(event.start, event.end, today)}</span>
+        <DdayText start={event.start} end={event.end} serverToday={today} />
         <StatusPill event={event} />
       </p>
       {event.discount && <p className="mt-2 text-sm font-semibold">{event.discount}</p>}

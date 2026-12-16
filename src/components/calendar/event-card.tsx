@@ -10,6 +10,7 @@ import { rangeLabel } from "@/lib/dates";
 import { evidenceOf } from "@/lib/evidence";
 import { cn } from "@/lib/utils";
 import { catVar } from "./shared";
+import { useToday } from "@/components/use-today";
 
 export function StatusPill({ event }: { event: SaleEvent }) {
   return event.status === "confirmed" ? (
@@ -28,7 +29,8 @@ export function DiscountPill({ discount, className }: { discount: string; classN
   );
 }
 
-export function TimingLabel({ event, today }: { event: SaleEvent; today: string }) {
+export function TimingLabel({ event, today: serverToday }: { event: SaleEvent; today: string }) {
+  const today = useToday(serverToday);
   const phase = phaseOf(event, today);
   if (phase === "live") {
     const left = daysLeft(event, today);
