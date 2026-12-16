@@ -19,3 +19,16 @@ export function displayTitle(title: string): string {
   for (const [re, ko] of NAMES) out = out.replace(re, ko);
   return out || title;
 }
+
+/**
+ * 달력 막대처럼 좁은 곳에 넣는 짧은 제목.
+ * 브랜드 이름은 막대에 따로 표시하므로 제목 앞의 브랜드명과 끝의 "세일"을 떼어
+ * 잘리는 글자를 줄인다. 떼고 남는 게 너무 짧으면 원래 제목을 쓴다.
+ */
+export function shortTitle(title: string, brandName?: string): string {
+  let out = displayTitle(title).trim();
+  if (brandName && out.startsWith(brandName)) out = out.slice(brandName.length).trim();
+  const stripped = out.replace(/\s*(세일|할인|페스타|프로모션)$/, "").trim();
+  if (stripped.length >= 2) out = stripped;
+  return out || displayTitle(title);
+}
