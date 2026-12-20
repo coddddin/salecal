@@ -12,6 +12,7 @@
  * VAPID 키가 없으면 아무것도 하지 않고 끝난다 (푸시를 아직 안 켠 배포).
  */
 import { createHash } from "node:crypto";
+import { pathToFileURL } from "node:url";
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { sendNotification, WebPushError, type PushSubscription } from "web-push";
 import { BRANDS } from "../src/data/brands";
@@ -52,7 +53,7 @@ interface Vapid {
   privateKey: string;
 }
 
-async function runNotify(db: Firestore, opts: { today: string; site: string; dryRun: boolean; vapid: Vapid }) {
+export async function runNotify(db: Firestore, opts: { today: string; site: string; dryRun: boolean; vapid: Vapid }) {
   const subSnap = await db.collectionGroup("pushSubs").get();
   const subsByUid = new Map<string, { ref: FirebaseFirestore.DocumentReference; sub: PushSubscription }[]>();
   for (const d of subSnap.docs) {
@@ -95,6 +96,8 @@ async function runNotify(db: Firestore, opts: { today: string; site: string; dry
     }
   }
 
+  // getAll()은 인자가 0개면 던지므로, 푸시 구독자가 없으면 여기서 끝낸다 (위의 eventStatus 기록은 이미 끝남)
+  if (!subsByUid.size) return summary;
   const userRefs = [...subsByUid.keys()].map((uid) => db.collection("users").doc(uid));
   const userDocs = await db.getAll(...userRefs);
 
@@ -170,7 +173,10 @@ function topicOf(tag: string): string {
   return createHash("sha256").update(tag).digest("base64url").slice(0, 32);
 }
 
-main().catch((e) => {
-  console.error(e);
-  process.exit(1);
-});
+// pnpm notify로 직접 실행할 때만 돈다 (테스트에서 import할 때는 돌지 않음)
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((e) => {
+    console.error(e);
+    process.exit(1);
+  });
+}
